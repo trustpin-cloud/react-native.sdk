@@ -1,0 +1,8 @@
+# Fixture (verify-action-pins self-test): the tag does not exist
+name: missing-tag
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example/missing@1111111111111111111111111111111111111111 # v9.9.9

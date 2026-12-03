@@ -1,0 +1,26 @@
+# Fixture (verify-action-pins self-test): a lightweight tag whose commit is the pin; a
+# duplicate pin, a local workflow, `uses:` text inside run strings and comments.
+name: lightweight
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example/lightweight@1111111111111111111111111111111111111111 # v1.0.0
+      - name: Same pin again (checked once)
+        uses: example/lightweight@1111111111111111111111111111111111111111 # v1.0.0
+      # - uses: example/unpinned@main (a comment is not a key)
+      - name: Not a uses key
+        run: 'echo "uses: example/unpinned@main"'
+      - name: Block scalar text is not a key
+        run: |
+          uses: example/unpinned@main
+            - uses: example/unpinned@main
+
+          {uses: example/unpinned@main}
+        shell: bash
+      - name: Folded scalar with a chomping indicator
+        run: >-
+          uses: example/unpinned@main
+  local:
+    uses: ./.github/workflows/other.yaml

@@ -1,0 +1,17 @@
+# Fixture (verify-action-pins self-test): uses values that are not
+# `owner/repo[/path]@<40 lowercase hex> # vX.Y.Z`; each line is named.
+name: unreadable
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example/lightweight@v1.0.0
+      - uses: example/lightweight@main
+      - uses: example/lightweight@1111111111111111111111111111111111111111
+      - uses: example/lightweight@111111111111111111111111111111111111111 # v1.0.0
+      - uses: example/lightweight@ABCDEF1111111111111111111111111111111111 # v1.0.0
+      - uses: example/lightweight@1111111111111111111111111111111111111111 # v1
+      - uses: 'example/lightweight@1111111111111111111111111111111111111111' # v1.0.0
+      - uses: docker://alpine:3.20
+      - uses:

@@ -1,0 +1,8 @@
+# Fixture (verify-action-pins self-test): git ls-remote and the REST API name different commits
+name: disagree
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example/disagree@1111111111111111111111111111111111111111 # v1.0.0

@@ -1,0 +1,7 @@
+# Fixture (verify-action-pins self-test): no external uses at all; the online
+# check verifies nothing and must not pass.
+name: no-external
+on: push
+jobs:
+  local:
+    uses: ./.github/workflows/other.yml

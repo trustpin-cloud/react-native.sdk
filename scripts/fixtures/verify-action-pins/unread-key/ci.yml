@@ -1,0 +1,25 @@
+# Fixture (verify-action-pins self-test): valid YAML `uses` keys that are not
+# written as `uses:` / `- uses:` (flow mapping, quoted, spaced, tagged, anchored,
+# explicit, alias or escaped key); each line fails rather than escape the check.
+name: unread-key
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - {name: flow, uses: example/lightweight@v1.0.0}
+      - "uses": example/lightweight@v1.0.0
+      - uses : example/lightweight@v1.0.0
+      - !!map {uses: example/lightweight@v1.0.0}
+      - name: quoted key in a block mapping
+        'uses': example/lightweight@v1.0.0
+      - !!str uses: example/lightweight@v1.0.0
+      - &anchor uses: example/lightweight@v1.0.0
+      - ? uses
+        : example/lightweight@v1.0.0
+      - "uses": example/lightweight@v1.0.0
+      - name: &k uses
+      - *k : example/lightweight@v1.0.0
+      - {name: flow,
+         uses: example/lightweight@v1.0.0}
+      # - {uses: a comment is not a key}

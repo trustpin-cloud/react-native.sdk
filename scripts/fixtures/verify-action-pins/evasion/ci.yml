@@ -1,0 +1,20 @@
+# Fixture (verify-action-pins self-test): `uses` keys a line reader could miss: a block scalar
+# indicator inside a comment, explicit keys over lines, another letter case, line breaks
+# `read` does not split on (CR; NEL, LS in YAML 1.1). Lines 10, 11, 14, 17-20 fail.
+name: evasion
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps: # not a block scalar: |
+      - uses: example/lightweight@v1.0.0
+      - ? |-
+          uses
+        : example/lightweight@v1.0.0
+      - ?
+          uses
+        : example/lightweight@v1.0.0
+      - Uses: example/lightweight@v1.0.0
+      - run: echo        uses: example/lightweight@v1.0.0
+      - run: echo        uses: example/lightweight@v1.0.0
+      # a comment       uses: example/lightweight@v1.0.0

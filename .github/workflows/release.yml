@@ -8,11 +8,44 @@ permissions:
   contents: read
 
 jobs:
-  # Cheap version/tag checks first, before the publish job runs.
+  # Plan AM-227: every pinned action SHA must be the commit of its tag on the action's
+  # official repository (git ls-remote and the GitHub REST API agree) before anything
+  # else runs. Every later job depends on it. It runs no action: the source is fetched
+  # with git, so a bad pin cannot run inside its own check.
+  verify-action-pins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Fetch the commit under test
+        env:
+          TOKEN: ${{ github.token }}
+          SERVER: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        # The token reaches git through the environment, never a command line.
+        run: |
+          git init -q .
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader \
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            git fetch -q --no-tags --depth 1 "$SERVER/$REPOSITORY" "$SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SHA"
+      - name: Self-test the action pin verification (stubbed lookups)
+        run: ./scripts/test-verify-action-pins.sh
+      - name: Verify action pins upstream
+        env:
+          # Read-only token, sent only to api.github.com to raise the rate limit.
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/verify-action-pins.sh
+
+  # Cheap version/tag checks next, before the publish job runs.
   gate:
+    needs: verify-action-pins
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -71,17 +104,20 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   publish:
-    needs: ci
+    needs: [verify-action-pins, gate, ci]
     runs-on: ubuntu-latest # Trusted publishing requires a GitHub-hosted runner.
     environment: npm-publish
     permissions:
       contents: write # GitHub Release
       id-token: write # OIDC: trusted publishing + provenance
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+          # `npm ci` below runs dependency scripts: leave no contents:write token in
+          # .git/config (the release step passes its own GH_TOKEN).
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
