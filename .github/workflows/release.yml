@@ -132,15 +132,18 @@ jobs:
         run: |
           v="$(npm --version)"
           echo "npm $v"
+          # Fails closed: anything but a plain MAJOR.MINOR.PATCH is rejected.
           node -e '
-            const [a, b] = process.argv[1].split(".").map(Number);
-            if (a < 11 || (a === 11 && b < 15)) {
-              console.error("npm " + process.argv[1] + " is older than 11.15.0 (needed by npm stage publish)");
+            const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(process.argv[1]);
+            if (!m || +m[1] < 11 || (+m[1] === 11 && +m[2] < 15)) {
+              console.error("npm " + JSON.stringify(process.argv[1]) + " is not a release >= 11.15.0 (needed by npm stage publish)");
               process.exit(1);
             }' "$v"
-      # No dependency in package-lock.json has an install script, so none runs
-      # with the OIDC token in reach. prepack (`npm run build`, tsc only, from
-      # this repository) still runs at publish, so lib/ and plugin/build are
+      # The only locked dependency with an install script is fsevents (optional,
+      # darwin-only, never installed here); --ignore-scripts keeps it that way for
+      # any future one, so no dependency script runs with the OIDC token in reach.
+      # prepack (`npm run build`, tsc only, from this repository) still runs at
+      # publish, so lib/ and plugin/build are
       # produced here rather than trusted from an artifact.
       - run: npm ci --ignore-scripts
       - name: Stage publish (OIDC, no token)
