@@ -14,6 +14,21 @@ permissions:
   contents: read
 
 jobs:
+  # Every external action is pinned to a full commit SHA with its release tag as a
+  # comment (plan AM-227). Offline only: the online check of each SHA against its tag
+  # runs in release.yml, deploy-docs.yml and the weekly verify-action-pins.yml.
+  action-pins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Action pins (offline form check)
+        run: ./scripts/verify-action-pins.sh --offline
+      - name: Action pin verification self-test (stubbed lookups, no network)
+        run: ./scripts/test-verify-action-pins.sh
+
   js:
     runs-on: ubuntu-latest
     strategy:
@@ -22,8 +37,8 @@ jobs:
         # 22.11 is the React Native 0.85 floor; 24 is what we develop against.
         node: ['24', '22.11']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -47,17 +62,17 @@ jobs:
   kotlin:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: example/package-lock.json
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       # The library's Gradle module is consumed through the example app, which
@@ -68,7 +83,7 @@ jobs:
         working-directory: example/android
         # React Native rewrites @trustpin/react-native(-attest) to these project names.
         run: ./gradlew :trustpin_react-native:testDebugUnitTest :trustpin_react-native-attest:testDebugUnitTest
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: kotlin-test-reports
@@ -80,8 +95,8 @@ jobs:
     # macOS is required for Xcode + the iOS Simulator.
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm
@@ -110,7 +125,7 @@ jobs:
             -only-testing:TrustPinExampleTests \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: swift-test-results
