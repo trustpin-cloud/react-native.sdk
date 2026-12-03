@@ -59,6 +59,9 @@ android {
         // this module must declare minSdk >= 25; the Expo config plugin raises
         // it automatically with a warning.
         minSdk = 25
+
+        // Keeps okhttp3.OkHttp.VERSION for the start-time OkHttp check.
+        consumerProguardFiles "consumer-rules.pro"
     }
 
     compileOptions {
@@ -94,7 +97,7 @@ dependencies {
     // Version supplied by the consuming app's React Native Gradle plugin.
     implementation "com.facebook.react:react-android"
 
-    // Pin the native SDK to the 7.1.x patch line, from 7.1.1. `strictly` prevents Gradle's
+    // Pin the native SDK to the 8.0.x patch line, from 8.0.0. `strictly` prevents Gradle's
     // conflict resolution from silently selecting a newer minor or major
     // pulled in transitively by the consuming app.
     //
@@ -105,7 +108,7 @@ dependencies {
     // the example passes the typed `.debug`.
     api("cloud.trustpin:kotlin-sdk") {
         version {
-            strictly("[7.1.1, 7.2.0)")
+            strictly("[8.0.0, 8.1.0)")
         }
     }
 
@@ -115,17 +118,22 @@ dependencies {
     // registers one) and gives each redirect the headers for its own URL.
     implementation("cloud.trustpin:trustpin-okhttp") {
         version {
-            strictly("[7.1.1, 7.2.0)")
+            strictly("[8.0.0, 8.1.0)")
         }
     }
 
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
 
-    // React Native provides OkHttp at runtime through react-android; declaring
-    // it compileOnly keeps this module from ever forcing an OkHttp upgrade on
-    // the host app. trustpin-okhttp compiles against OkHttp as compileOnly
-    // too, so React Native's own OkHttp is the one at runtime.
-    compileOnly "com.squareup.okhttp3:okhttp:4.9.2"
+    // OkHttp 4.12.0 or later is required: it is the oldest version the native
+    // OkHttp adapter is verified on. React Native brings an older OkHttp, so
+    // the BOM raises okhttp, okhttp-urlconnection (React Native's cookie jar)
+    // and logging-interceptor together to at least 4.12.0. Gradle keeps the
+    // highest requested version, so an app on OkHttp 5.x stays on 5.x.
+    // TrustPinReactNative.start also checks the version at run time and
+    // refuses to start below 4.12.0 (an app can still force an older version
+    // with `strictly`, `force` or an exclusion).
+    implementation(platform("com.squareup.okhttp3:okhttp-bom:4.12.0"))
+    implementation("com.squareup.okhttp3:okhttp")
 
     testImplementation "org.jetbrains.kotlin:kotlin-test-junit5"
     testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"

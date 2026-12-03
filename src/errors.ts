@@ -9,6 +9,11 @@ export const TrustPinErrorCodes = {
   CONFIGURATION_VALIDATION_FAILED: 'CONFIGURATION_VALIDATION_FAILED',
   CONFIG_INTEGRITY_FAILED: 'CONFIG_INTEGRITY_FAILED',
   INVALID_SERVER_CERT: 'INVALID_SERVER_CERT',
+  /**
+   * The server's certificate chain is not trusted by the system, or is not
+   * valid for the host. Reported in every mode; never a setup problem.
+   */
+  PLATFORM_TRUST_FAILED: 'PLATFORM_TRUST_FAILED',
   PINS_MISMATCH: 'PINS_MISMATCH',
   ALL_PINS_EXPIRED: 'ALL_PINS_EXPIRED',
   DOMAIN_NOT_REGISTERED: 'DOMAIN_NOT_REGISTERED',

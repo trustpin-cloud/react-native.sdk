@@ -31,8 +31,8 @@ Pod::Spec.new do |s|
   ]
   s.pod_target_xcconfig = { "DEFINES_MODULE" => "YES" }
 
-  # Native SDK, locked to the 7.1.x line.
-  s.dependency "TrustPinKit", "~> 7.1.0"
+  # Native SDK, locked to the 8.0.x line.
+  s.dependency "TrustPinKit", "~> 8.0.0"
 
   # React Native core + New Architecture (TurboModule codegen) dependencies.
   install_modules_dependencies(s)

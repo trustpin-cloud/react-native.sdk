@@ -5,7 +5,13 @@
  */
 
 import NativeTrustPinReactNative from './NativeTrustPinReactNative';
-import type { Spec, ValidationEventPayload, LogEventPayload } from './NativeTrustPinReactNative';
+import type {
+  Spec,
+  ValidationEventPayload,
+  LogEventPayload,
+  OutcomeEventPayload,
+  VerificationOutcomePayload,
+} from './NativeTrustPinReactNative';
 import { TrustPinError, TrustPinErrorCodes, NOT_INITIALIZED_MESSAGE } from './errors';
 import type { TrustPinErrorCode } from './errors';
 
@@ -23,6 +29,37 @@ export interface TrustPinValidationEvent {
   timestampMs: number;
 }
 
+/** The kind of pin that accepted a server, or `noPin`. */
+export type TrustPinMatchedPin = 'leafCertificate' | 'leafKey' | 'issuerKey' | 'rootKey' | 'noPin';
+
+/** Whether the domain's certificate authority policy matched, and if not, why it could not. */
+export type TrustPinCACoverage =
+  | 'matched'
+  | 'notMatched'
+  | 'notConfigured'
+  | 'unsupported'
+  | 'expired'
+  | 'ineligibleOrigin'
+  | 'invalidPolicy'
+  | 'unavailable';
+
+/**
+ * How a verification was decided. It describes a decision already taken:
+ * reading it never changes whether a connection is accepted.
+ */
+export interface TrustPinVerificationOutcome {
+  isAccepted: boolean;
+  matchedPin: TrustPinMatchedPin;
+  caCoverage: TrustPinCACoverage;
+}
+
+/** One verification outcome, delivered for every verdict, accepted or refused. */
+export interface TrustPinOutcomeEvent {
+  domain: string;
+  outcome: TrustPinVerificationOutcome;
+  timestampMs: number;
+}
+
 /** One native TrustPin log message. */
 export interface TrustPinLogEvent {
   level: Exclude<TrustPinLogLevel, 'none'>;
@@ -36,11 +73,67 @@ export interface TrustPinEventSubscription {
 
 const LOG_LEVELS: readonly TrustPinLogLevel[] = ['none', 'error', 'info', 'debug'];
 
+const MATCHED_PINS: readonly TrustPinMatchedPin[] = [
+  'leafCertificate',
+  'leafKey',
+  'issuerKey',
+  'rootKey',
+  'noPin',
+];
+
+const CA_COVERAGES: readonly TrustPinCACoverage[] = [
+  'matched',
+  'notMatched',
+  'notConfigured',
+  'unsupported',
+  'expired',
+  'ineligibleOrigin',
+  'invalidPolicy',
+  'unavailable',
+];
+
+/**
+ * Decodes a native outcome. A value this version does not know (a newer
+ * native SDK) reads as `noPin` / `unavailable`, never as a match.
+ */
+function decodeOutcome(payload: VerificationOutcomePayload): TrustPinVerificationOutcome {
+  return {
+    isAccepted: payload.isAccepted === true,
+    matchedPin: (MATCHED_PINS as readonly string[]).includes(payload.matchedPin)
+      ? (payload.matchedPin as TrustPinMatchedPin)
+      : 'noPin',
+    caCoverage: (CA_COVERAGES as readonly string[]).includes(payload.caCoverage)
+      ? (payload.caCoverage as TrustPinCACoverage)
+      : 'unavailable',
+  };
+}
+
+const HOST_ONLY_MESSAGE = 'pass the host only, in ASCII form (for example "api.example.com")';
+
+/** A bare IPv6 literal: hex digits, colons and an optional dotted IPv4 tail. */
+const IPV6_LITERAL = /^[0-9A-Fa-f:]*:[0-9A-Fa-f:]*(?:\d{1,3}(?:\.\d{1,3}){3})?$/;
+
+/**
+ * Returns why `host` is not a bare host name or IP address, or `null` when it
+ * is. The value is never rewritten: the native SDK refuses what it cannot use.
+ */
+function hostProblem(host: string): string | null {
+  if (host.length === 0) return 'host must be a non-empty string';
+  if (/\s/.test(host)) return 'host contains whitespace';
+  if (host.includes('://')) return 'host is a URL';
+  if (host.includes('/')) return 'host contains a path';
+  if (host.includes('@')) return 'host contains user information';
+  if (host.includes(':') && !((host.match(/:/g) ?? []).length >= 2 && IPV6_LITERAL.test(host))) {
+    return 'host contains a port';
+  }
+  return null;
+}
+
 /**
  * Tracks whether each event stream has already replayed its buffered startup
  * notifications to a JS listener.
  */
-const earlyEventsFlushed = { validation: false, log: false };
+const earlyEventsFlushed = { validation: false, log: false, outcome: false };
 
 function native(): Spec {
   if (NativeTrustPinReactNative == null) {
@@ -64,7 +157,7 @@ function normalizeTimeout(timeoutMs: number | undefined): number | undefined {
 }
 
 function subscribe(
-  stream: 'validation' | 'log',
+  stream: 'validation' | 'log' | 'outcome',
   attach: (native: Spec) => { remove(): void },
 ): TrustPinEventSubscription {
   const module = native();
@@ -75,8 +168,10 @@ function subscribe(
     earlyEventsFlushed[stream] = true;
     if (stream === 'validation') {
       module.flushEarlyValidationEvents();
-    } else {
+    } else if (stream === 'log') {
       module.flushEarlyLogEvents();
+    } else {
+      module.flushEarlyOutcomeEvents();
     }
   }
   return subscription;
@@ -111,15 +206,33 @@ export const TrustPin = {
   },
 
   /**
-   * Manually validates the TLS certificate of `host:port` against the pinning
-   * configuration (validated natively; certificate material stays native).
-   * Resolves on success; rejects with a stable code otherwise.
+   * Opens a TLS connection to `host:port` and validates it natively: system
+   * trust, the host name, then the pins (certificate material stays native).
+   * This validates that connection only, not any other connection the app
+   * opens.
+   *
+   * `host` is a bare host name in ASCII form (an internationalized name in
+   * its `xn--` form) or an IP address. A URL, a port, a path, user
+   * information or whitespace is rejected with `INVALID_ARGUMENTS`; nothing
+   * is rewritten.
+   *
+   * `timeoutMs` bounds the whole call. Undefined or non-positive uses the
+   * native default (30 s); the native SDK clamps other values to 10–120 s.
+   * Exceeding it rejects with `FETCH_CERTIFICATE_TIMEOUT`.
+   *
+   * Resolves with the verification outcome; rejects with a stable code
+   * otherwise. Callers that ignore the value need no change.
    */
-  validateConnection(host: string, port: number = 443, timeoutMs?: number): Promise<void> {
-    if (typeof host !== 'string' || host.trim().length === 0) {
+  validateConnection(
+    host: string,
+    port: number = 443,
+    timeoutMs?: number,
+  ): Promise<TrustPinVerificationOutcome> {
+    const problem = typeof host === 'string' ? hostProblem(host) : 'host must be a string';
+    if (problem !== null) {
       return rejectWith(
         TrustPinErrorCodes.INVALID_ARGUMENTS,
-        'validateConnection: host must be a non-empty string.',
+        `validateConnection: ${problem}; ${HOST_ONLY_MESSAGE}.`,
       );
     }
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -134,7 +247,9 @@ export const TrustPin = {
     } catch (e) {
       return Promise.reject(e);
     }
-    return module.validateConnection(host.trim(), port, normalizeTimeout(timeoutMs));
+    return module
+      .validateConnection(host, port, normalizeTimeout(timeoutMs))
+      .then(decodeOutcome);
   },
 
   /**
@@ -170,6 +285,27 @@ export const TrustPin = {
         listener({
           domain: payload.domain,
           code: payload.code ?? null,
+          timestampMs: payload.timestampMs,
+        });
+      }),
+    );
+  },
+
+  /**
+   * Subscribes to verification outcomes: one event per verdict, accepted or
+   * refused, cached ones included. Separate from {@link onValidationEvent},
+   * whose success and failure events keep their meaning. Events buffered from
+   * before JS was alive are replayed to the first subscriber. Throws
+   * TrustPinError(INVALID_PROJECT_CONFIG) if the native module is missing.
+   */
+  onVerificationOutcome(
+    listener: (event: TrustPinOutcomeEvent) => void,
+  ): TrustPinEventSubscription {
+    return subscribe('outcome', module =>
+      module.onVerificationOutcome((payload: OutcomeEventPayload) => {
+        listener({
+          domain: payload.domain,
+          outcome: decodeOutcome(payload),
           timestampMs: payload.timestampMs,
         });
       }),

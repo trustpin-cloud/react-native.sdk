@@ -38,6 +38,12 @@ import kotlinx.coroutines.launch
  * Setup failures never crash the host app: they surface through the log event
  * stream and logcat, and enforcement stays fail-closed because the trust
  * manager rejects every connection until a validated configuration exists.
+ *
+ * One condition does stop the start: an OkHttp older than 4.12.0 at run time
+ * (see [OkHttpVersion]). `start` then installs a client factory that refuses
+ * to build any client, so no unpinned client can be created even if the app
+ * catches the exception, and throws [IllegalStateException] naming the
+ * version found and the fix.
  */
 object TrustPinReactNative {
 
@@ -50,6 +56,15 @@ object TrustPinReactNative {
     @JvmStatic
     @JvmOverloads
     fun start(context: Context, logLevel: TrustPinLogLevel = TrustPinLogLevel.ERROR) {
+        // Before anything is installed: the pinned client needs OkHttp 4.12.0
+        // or later, and a lower version must not get as far as trustPin().
+        val okHttpVersion = OkHttpVersion.runtimeVersion()
+        if (!OkHttpVersion.isSupported(okHttpVersion)) {
+            val message = OkHttpVersion.message(okHttpVersion)
+            OkHttpClientProvider.setOkHttpClientFactory { throw IllegalStateException(message) }
+            throw IllegalStateException(message)
+        }
+
         synchronized(this) {
             if (initialized) return
             initialized = true

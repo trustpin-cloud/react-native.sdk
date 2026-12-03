@@ -1,7 +1,7 @@
 package cloud.trustpin.reactnative
 
 /**
- * Collects validation and log events from process start and delivers them to
+ * Collects validation, verification-outcome and log events from process start and delivers them to
  * the TurboModule's emitters.
  *
  * Lifecycle:
@@ -26,11 +26,14 @@ internal object TrustPinEventHub {
 
     private val validationBuffer = ArrayDeque<Map<String, Any?>>()
     private val logBuffer = ArrayDeque<Map<String, Any?>>()
+    private val outcomeBuffer = ArrayDeque<Map<String, Any?>>()
     private var validationFlushed = false
     private var logFlushed = false
+    private var outcomeFlushed = false
 
     private var emitValidation: ((Map<String, Any?>) -> Unit)? = null
     private var emitLog: ((Map<String, Any?>) -> Unit)? = null
+    private var emitOutcome: ((Map<String, Any?>) -> Unit)? = null
 
     fun recordValidation(event: Map<String, Any?>) {
         val emit = synchronized(lock) {
@@ -54,6 +57,18 @@ internal object TrustPinEventHub {
         emit?.invoke(event)
     }
 
+    /** One verification outcome per verdict; its own stream and buffer. */
+    fun recordOutcome(event: Map<String, Any?>) {
+        val emit = synchronized(lock) {
+            if (!outcomeFlushed) {
+                append(outcomeBuffer, event)
+                return
+            }
+            emitOutcome
+        }
+        emit?.invoke(event)
+    }
+
     /**
      * Called when the TurboModule instance is created. A later instance (after
      * a JavaScript reload) replaces the previous callbacks.
@@ -61,10 +76,12 @@ internal object TrustPinEventHub {
     fun attach(
         emitValidation: (Map<String, Any?>) -> Unit,
         emitLog: (Map<String, Any?>) -> Unit,
+        emitOutcome: (Map<String, Any?>) -> Unit,
     ) {
         synchronized(lock) {
             this.emitValidation = emitValidation
             this.emitLog = emitLog
+            this.emitOutcome = emitOutcome
         }
     }
 
@@ -100,15 +117,31 @@ internal object TrustPinEventHub {
         pending.forEach { emit?.invoke(it) }
     }
 
+    fun flushOutcome() {
+        val pending: List<Map<String, Any?>>
+        val emit: ((Map<String, Any?>) -> Unit)?
+        synchronized(lock) {
+            if (outcomeFlushed) return
+            outcomeFlushed = true
+            pending = outcomeBuffer.toList()
+            emit = emitOutcome
+            outcomeBuffer.clear()
+        }
+        pending.forEach { emit?.invoke(it) }
+    }
+
     /** Test hook: restores the pre-init state so cases stay independent. */
     internal fun resetForTesting() {
         synchronized(lock) {
             validationBuffer.clear()
             logBuffer.clear()
+            outcomeBuffer.clear()
             validationFlushed = false
             logFlushed = false
+            outcomeFlushed = false
             emitValidation = null
             emitLog = null
+            emitOutcome = null
         }
     }
 
@@ -126,4 +159,7 @@ internal object EventKey {
     const val LEVEL = "level"
     const val MESSAGE = "message"
     const val TIMESTAMP_MS = "timestampMs"
+    const val IS_ACCEPTED = "isAccepted"
+    const val MATCHED_PIN = "matchedPin"
+    const val CA_COVERAGE = "caCoverage"
 }

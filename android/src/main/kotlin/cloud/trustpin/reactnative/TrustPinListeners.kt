@@ -1,8 +1,11 @@
 package cloud.trustpin.reactnative
 
+import cloud.trustpin.kotlin.sdk.TrustPinCACoverage
 import cloud.trustpin.kotlin.sdk.TrustPinError
 import cloud.trustpin.kotlin.sdk.TrustPinLogLevel
+import cloud.trustpin.kotlin.sdk.TrustPinMatchedPin
 import cloud.trustpin.kotlin.sdk.TrustPinValidationListener
+import cloud.trustpin.kotlin.sdk.TrustPinVerificationOutcome
 import java.security.cert.X509Certificate
 
 /**
@@ -40,6 +43,59 @@ internal class TrustPinValidationForwarder : TrustPinValidationListener {
             )
         )
     }
+
+    /**
+     * Called once per verification, separately from the success and failure
+     * callbacks, so it goes to its own stream: the validation stream keeps its
+     * meaning (`code == null` is a success).
+     */
+    override fun onValidationOutcome(
+        instanceId: String,
+        domain: String,
+        outcome: TrustPinVerificationOutcome,
+    ) {
+        TrustPinEventHub.recordOutcome(
+            mapOf(EventKey.DOMAIN to domain) + outcome.toWire() + mapOf(EventKey.TIMESTAMP_MS to nowMs())
+        )
+    }
+}
+
+/**
+ * The outcome as it crosses the bridge: `{isAccepted, matchedPin, caCoverage}`
+ * with the Swift case names, identical on both platforms.
+ */
+internal fun TrustPinVerificationOutcome.toWire(): Map<String, Any?> =
+    outcomeWire(isAccepted, matchedPin, caCoverage)
+
+internal fun outcomeWire(
+    isAccepted: Boolean,
+    matchedPin: TrustPinMatchedPin,
+    caCoverage: TrustPinCACoverage,
+): Map<String, Any?> = mapOf(
+    EventKey.IS_ACCEPTED to isAccepted,
+    EventKey.MATCHED_PIN to matchedPin.toWireName(),
+    EventKey.CA_COVERAGE to caCoverage.toWireName(),
+)
+
+/** No `else`: a case added by a newer native SDK is a compile error here. */
+internal fun TrustPinMatchedPin.toWireName(): String = when (this) {
+    TrustPinMatchedPin.LEAF_CERTIFICATE -> "leafCertificate"
+    TrustPinMatchedPin.LEAF_KEY -> "leafKey"
+    TrustPinMatchedPin.ISSUER_KEY -> "issuerKey"
+    TrustPinMatchedPin.ROOT_KEY -> "rootKey"
+    TrustPinMatchedPin.NO_PIN -> "noPin"
+}
+
+/** No `else`: a case added by a newer native SDK is a compile error here. */
+internal fun TrustPinCACoverage.toWireName(): String = when (this) {
+    TrustPinCACoverage.MATCHED -> "matched"
+    TrustPinCACoverage.NOT_MATCHED -> "notMatched"
+    TrustPinCACoverage.NOT_CONFIGURED -> "notConfigured"
+    TrustPinCACoverage.UNSUPPORTED -> "unsupported"
+    TrustPinCACoverage.EXPIRED -> "expired"
+    TrustPinCACoverage.INELIGIBLE_ORIGIN -> "ineligibleOrigin"
+    TrustPinCACoverage.INVALID_POLICY -> "invalidPolicy"
+    TrustPinCACoverage.UNAVAILABLE -> "unavailable"
 }
 
 /**

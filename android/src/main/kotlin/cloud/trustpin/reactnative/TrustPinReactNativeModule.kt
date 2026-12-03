@@ -1,7 +1,6 @@
 package cloud.trustpin.reactnative
 
 import cloud.trustpin.kotlin.sdk.TrustPin
-import cloud.trustpin.kotlin.sdk.TrustPinError
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -13,7 +12,7 @@ import kotlinx.coroutines.cancel
 
 /**
  * The observe-only TurboModule. It exposes readiness, manual validation, log
- * verbosity and the two event streams; it holds no lever that configures,
+ * verbosity and the three event streams; it holds no lever that configures,
  * weakens or disables pinning — setup happens natively, before JavaScript
  * exists.
  */
@@ -30,6 +29,7 @@ class TrustPinReactNativeModule(
         TrustPinEventHub.attach(
             emitValidation = { emitOnValidationEvent(it.toReadableMap()) },
             emitLog = { emitOnLogEvent(it.toReadableMap()) },
+            emitOutcome = { emitOnVerificationOutcome(it.toReadableMap()) },
         )
     }
 
@@ -67,20 +67,15 @@ class TrustPinReactNativeModule(
         execute(scope, promise, ErrorCode.VALIDATE_CONNECTION_ERROR) {
             val portNumber = port.toInt()
             suspend {
-                val trustPin = TrustPin.default
-                if (timeoutMs != null && timeoutMs > 0) {
-                    // Share the single timeout budget across the two native calls.
-                    val budgetMs = timeoutMs.toLong()
-                    val start = System.nanoTime()
-                    val pem = trustPin.fetchCertificate(host, portNumber, budgetMs)
-                    val remainingMs = budgetMs - (System.nanoTime() - start) / 1_000_000
-                    if (remainingMs <= 0) throw TrustPinError.Timeout
-                    trustPin.verify(host, pem, remainingMs)
+                // One native call with one end-to-end bound. A null or
+                // non-positive timeout uses the SDK's default (30 s); the SDK
+                // clamps other values to 10-120 s.
+                val outcome = if (timeoutMs != null && timeoutMs > 0) {
+                    TrustPin.default.validateConnection(host, portNumber, timeoutMs.toLong())
                 } else {
-                    val pem = trustPin.fetchCertificate(host, portNumber)
-                    trustPin.verify(host, pem)
+                    TrustPin.default.validateConnection(host, portNumber)
                 }
-                null
+                outcome.toWire().toReadableMap()
             }
         }
     }
@@ -101,6 +96,10 @@ class TrustPinReactNativeModule(
 
     override fun flushEarlyLogEvents() {
         TrustPinEventHub.flushLog()
+    }
+
+    override fun flushEarlyOutcomeEvents() {
+        TrustPinEventHub.flushOutcome()
     }
 
     companion object {

@@ -33,6 +33,8 @@ SOURCES_UNDER_TEST = %w[
 TEST_SOURCES = %w[
   ../../ios/Tests/TrustPinEventHubTests.swift
   ../../ios/Tests/TrustPinLogLevelTests.swift
+  ../../ios/Tests/TrustPinOutcomeWireTests.swift
+  ../../ios/Tests/TrustPinErrorMappingTests.swift
 ].freeze
 
 project = Xcodeproj::Project.open(PROJECT)

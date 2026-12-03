@@ -1,17 +1,28 @@
 type Listener<T> = (payload: T) => void;
 type ValidationPayload = { domain: string; code?: string; timestampMs: number };
 type LogPayload = { level: string; message: string; timestampMs: number };
+type OutcomePayload = {
+  domain: string;
+  isAccepted: boolean;
+  matchedPin: string;
+  caCoverage: string;
+  timestampMs: number;
+};
+
+const ACCEPTED_OUTCOME = { isAccepted: true, matchedPin: 'leafKey', caCoverage: 'notConfigured' };
 
 function makeNativeMock() {
   const validationListeners: Listener<ValidationPayload>[] = [];
   const logListeners: Listener<LogPayload>[] = [];
+  const outcomeListeners: Listener<OutcomePayload>[] = [];
   return {
     awaitConfiguration: jest.fn().mockResolvedValue(undefined),
     isConfigurationLoaded: jest.fn().mockResolvedValue(true),
-    validateConnection: jest.fn().mockResolvedValue(undefined),
+    validateConnection: jest.fn().mockResolvedValue(ACCEPTED_OUTCOME),
     setLogLevel: jest.fn().mockResolvedValue(undefined),
     flushEarlyValidationEvents: jest.fn(),
     flushEarlyLogEvents: jest.fn(),
+    flushEarlyOutcomeEvents: jest.fn(),
     onValidationEvent: jest.fn((listener: Listener<ValidationPayload>) => {
       validationListeners.push(listener);
       return { remove: jest.fn() };
@@ -20,11 +31,18 @@ function makeNativeMock() {
       logListeners.push(listener);
       return { remove: jest.fn() };
     }),
+    onVerificationOutcome: jest.fn((listener: Listener<OutcomePayload>) => {
+      outcomeListeners.push(listener);
+      return { remove: jest.fn() };
+    }),
     emitValidation(payload: ValidationPayload) {
       validationListeners.forEach(l => l(payload));
     },
     emitLog(payload: LogPayload) {
       logListeners.forEach(l => l(payload));
+    },
+    emitOutcome(payload: OutcomePayload) {
+      outcomeListeners.forEach(l => l(payload));
     },
   };
 }
@@ -38,6 +56,13 @@ async function importTrustPin(nativeModule: unknown) {
   }));
   return import('../index');
 }
+
+describe('error codes', () => {
+  it('exposes PLATFORM_TRUST_FAILED as its own code', async () => {
+    const { TrustPinErrorCodes } = await importTrustPin(makeNativeMock());
+    expect(TrustPinErrorCodes.PLATFORM_TRUST_FAILED).toBe('PLATFORM_TRUST_FAILED');
+  });
+});
 
 describe('D6 — native module missing', () => {
   const expectRejection = async (promise: Promise<unknown>) => {
@@ -76,6 +101,9 @@ describe('D6 — native module missing', () => {
     expect(() => TrustPin.onLogEvent(() => {})).toThrow(
       expect.objectContaining({ code: 'INVALID_PROJECT_CONFIG' }),
     );
+    expect(() => TrustPin.onVerificationOutcome(() => {})).toThrow(
+      expect.objectContaining({ code: 'INVALID_PROJECT_CONFIG' }),
+    );
   });
 });
 
@@ -106,14 +134,86 @@ describe('method pass-through', () => {
     await expect(TrustPin.isConfigurationLoaded()).resolves.toBe(true);
   });
 
-  it('validateConnection defaults port 443 and trims the host', async () => {
+  it('validateConnection defaults port 443', async () => {
     const native = makeNativeMock();
     const { TrustPin } = await importTrustPin(native);
-    await TrustPin.validateConnection('  example.com  ');
+    await TrustPin.validateConnection('example.com');
     expect(native.validateConnection).toHaveBeenLastCalledWith('example.com', 443, undefined);
+  });
 
+  it('validateConnection resolves outcome', async () => {
+    const native = makeNativeMock();
+    native.validateConnection.mockResolvedValueOnce({
+      isAccepted: true,
+      matchedPin: 'issuerKey',
+      caCoverage: 'matched',
+    });
+    const { TrustPin } = await importTrustPin(native);
+    await expect(TrustPin.validateConnection('api.example.com')).resolves.toEqual({
+      isAccepted: true,
+      matchedPin: 'issuerKey',
+      caCoverage: 'matched',
+    });
+  });
+
+  it('validateConnection decodes every matchedPin and caCoverage', async () => {
+    const native = makeNativeMock();
+    const { TrustPin } = await importTrustPin(native);
+    const pins = ['leafCertificate', 'leafKey', 'issuerKey', 'rootKey', 'noPin'] as const;
+    const coverages = [
+      'matched',
+      'notMatched',
+      'notConfigured',
+      'unsupported',
+      'expired',
+      'ineligibleOrigin',
+      'invalidPolicy',
+      'unavailable',
+    ] as const;
+    for (const matchedPin of pins) {
+      native.validateConnection.mockResolvedValueOnce({ ...ACCEPTED_OUTCOME, matchedPin });
+      await expect(TrustPin.validateConnection('example.com')).resolves.toMatchObject({ matchedPin });
+    }
+    for (const caCoverage of coverages) {
+      native.validateConnection.mockResolvedValueOnce({ ...ACCEPTED_OUTCOME, caCoverage });
+      await expect(TrustPin.validateConnection('example.com')).resolves.toMatchObject({ caCoverage });
+    }
+  });
+
+  it('validateConnection reads an unknown native value as no match', async () => {
+    const native = makeNativeMock();
+    native.validateConnection.mockResolvedValueOnce({
+      isAccepted: true,
+      matchedPin: 'futurePin',
+      caCoverage: 'futureCoverage',
+    });
+    const { TrustPin } = await importTrustPin(native);
+    await expect(TrustPin.validateConnection('example.com')).resolves.toEqual({
+      isAccepted: true,
+      matchedPin: 'noPin',
+      caCoverage: 'unavailable',
+    });
+  });
+
+  it('validateConnection reads a missing or non-boolean isAccepted as not accepted', async () => {
+    const native = makeNativeMock();
+    const { TrustPin } = await importTrustPin(native);
+    for (const isAccepted of [undefined, null, 'true', 1]) {
+      native.validateConnection.mockResolvedValueOnce({ ...ACCEPTED_OUTCOME, isAccepted });
+      await expect(TrustPin.validateConnection('example.com')).resolves.toMatchObject({
+        isAccepted: false,
+      });
+    }
+  });
+
+  it('passes timeoutMs through', async () => {
+    const native = makeNativeMock();
+    const { TrustPin } = await importTrustPin(native);
     await TrustPin.validateConnection('example.com', 8443, 15_000);
     expect(native.validateConnection).toHaveBeenLastCalledWith('example.com', 8443, 15_000);
+
+    await TrustPin.validateConnection('example.com', 443, 0);
+    expect(native.validateConnection).toHaveBeenLastCalledWith('example.com', 443, undefined);
   });
 
   it('setLogLevel forwards valid levels', async () => {
@@ -140,6 +240,55 @@ describe('INVALID_ARGUMENTS validation', () => {
     });
     expect(native.validateConnection).not.toHaveBeenCalled();
   });
+
+  const expectHostRejected = async (host: string) => {
+    const native = makeNativeMock();
+    const { TrustPin } = await importTrustPin(native);
+    await expect(TrustPin.validateConnection(host)).rejects.toMatchObject({
+      name: 'TrustPinError',
+      code: 'INVALID_ARGUMENTS',
+      message: expect.stringContaining('pass the host only, in ASCII form'),
+    });
+    expect(native.validateConnection).not.toHaveBeenCalled();
+  };
+
+  it.each(['https://api.example.com', 'api.example.com/path', 'api.example.com/', 'wss://x.example.com'])(
+    'rejects url (%s)',
+    async host => {
+      await expectHostRejected(host);
+    },
+  );
+
+  it.each(['api.example.com:443', 'api.example.com:', '127.0.0.1:8443', '[::1]:443'])(
+    'rejects host with port (%s)',
+    async host => {
+      await expectHostRejected(host);
+    },
+  );
+
+  it.each(['user@api.example.com', 'user:pass@api.example.com', '@api.example.com'])(
+    'rejects userinfo (%s)',
+    async host => {
+      await expectHostRejected(host);
+    },
+  );
+
+  it.each([' api.example.com', 'api.example.com ', 'api .example.com', 'api.example.com\n'])(
+    'rejects whitespace (%j)',
+    async host => {
+      await expectHostRejected(host);
+    },
+  );
+
+  it.each(['::1', '2001:db8::1', 'fe80::1:2:3:4', '::ffff:192.0.2.1', '192.0.2.1', 'xn--bcher-kva.example'])(
+    'accepts IPv6 literal, IPv4 and ASCII hosts (%s)',
+    async host => {
+      const native = makeNativeMock();
+      const { TrustPin } = await importTrustPin(native);
+      await TrustPin.validateConnection(host);
+      expect(native.validateConnection).toHaveBeenLastCalledWith(host, 443, undefined);
+    },
+  );
 
   it('rejects setLogLevel on an unknown level without calling native', async () => {
     const native = makeNativeMock();
@@ -223,6 +372,75 @@ describe('event decoding', () => {
       { level: 'error', message: 'boom', timestampMs: 1 },
       { level: 'info', message: 'meh', timestampMs: 2 },
     ]);
+  });
+
+  it('onVerificationOutcome maps payload', async () => {
+    const native = makeNativeMock();
+    const { TrustPin } = await importTrustPin(native);
+    const seen: unknown[] = [];
+    TrustPin.onVerificationOutcome(e => seen.push(e));
+
+    native.emitOutcome({
+      domain: 'api.example.com',
+      isAccepted: true,
+      matchedPin: 'rootKey',
+      caCoverage: 'matched',
+      timestampMs: 10,
+    });
+    native.emitOutcome({
+      domain: 'evil.example.com',
+      isAccepted: false,
+      matchedPin: 'noPin',
+      caCoverage: 'notMatched',
+      timestampMs: 20,
+    });
+
+    expect(seen).toEqual([
+      {
+        domain: 'api.example.com',
+        outcome: { isAccepted: true, matchedPin: 'rootKey', caCoverage: 'matched' },
+        timestampMs: 10,
+      },
+      {
+        domain: 'evil.example.com',
+        outcome: { isAccepted: false, matchedPin: 'noPin', caCoverage: 'notMatched' },
+        timestampMs: 20,
+      },
+    ]);
+  });
+
+  it('outcome events do not reach onValidationEvent', async () => {
+    const native = makeNativeMock();
+    const { TrustPin } = await importTrustPin(native);
+    const validation: unknown[] = [];
+    TrustPin.onValidationEvent(e => validation.push(e));
+    TrustPin.onVerificationOutcome(() => {});
+
+    native.emitOutcome({
+      domain: 'api.example.com',
+      isAccepted: true,
+      matchedPin: 'leafKey',
+      caCoverage: 'notConfigured',
+      timestampMs: 1,
+    });
+
+    expect(validation).toEqual([]);
+  });
+
+  it('onVerificationOutcome replays its own backlog once, after attaching', async () => {
+    const native = makeNativeMock();
+    const { TrustPin } = await importTrustPin(native);
+
+    TrustPin.onValidationEvent(() => {});
+    TrustPin.onLogEvent(() => {});
+    expect(native.flushEarlyOutcomeEvents).not.toHaveBeenCalled();
+
+    TrustPin.onVerificationOutcome(() => {});
+    TrustPin.onVerificationOutcome(() => {});
+    expect(native.flushEarlyOutcomeEvents).toHaveBeenCalledTimes(1);
+    expect(native.onVerificationOutcome.mock.invocationCallOrder[0]!).toBeLessThan(
+      native.flushEarlyOutcomeEvents.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('returns a working unsubscribe handle', async () => {
