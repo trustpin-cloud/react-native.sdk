@@ -66,8 +66,26 @@ jobs:
         with:
           path: ./docs
 
+  # A workflow_dispatch can start from any branch; publish only what is on main,
+  # in this workflow as well as through the github-pages environment rules.
+  # Holds no permissions, and deploy depends on it, so a run elsewhere fails here.
+  require-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Ref is main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error title=Not main::Docs deploy only from refs/heads/main; this run is on $REF."
+            exit 1
+          fi
+
   deploy:
-    needs: [verify-action-pins, build]
+    needs: [verify-action-pins, require-main, build]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write # deploy-pages

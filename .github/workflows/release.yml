@@ -114,19 +114,35 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-          # `npm ci` below runs dependency scripts: leave no contents:write token in
-          # .git/config (the release step passes its own GH_TOKEN).
+          # prepack (our own tsc build) runs with the OIDC token available: leave
+          # no contents:write token in .git/config (the release step passes its
+          # own GH_TOKEN).
           persist-credentials: false
+      # Exact Node, so the npm CLI is exact too: no `npm install -g` in a job
+      # holding id-token: write. Node 24.22.3 bundles npm 11.19.1
+      # (registry integrity sha512-ztsxKxt/kkIaAs+2i0GU6I+DRmUdrNasxTZKJe9TCdSjKxlhah/4r/hl5ygMD6XAg1qZ9c2TNomR4qgOydp10g==).
+      # `npm stage publish` needs npm >= 11.15.0 (trusted publishing >= 11.5.1,
+      # provenance is older still); the next step enforces it. To move Node,
+      # pick a 24.x whose bundled npm still meets that floor.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version: 24.22.3
           registry-url: https://registry.npmjs.org
-      # Node 24 ships an older npm 11.x; staged publishing needs npm >= 11.15.0
-      # (trusted publishing alone needs >= 11.5.1). Pin a new-enough CLI.
-      - run: npm install -g npm@latest
-      # prepack runs the TypeScript builds, so lib/ and plugin/build are
+      - name: npm CLI supports staged trusted publishing
+        run: |
+          v="$(npm --version)"
+          echo "npm $v"
+          node -e '
+            const [a, b] = process.argv[1].split(".").map(Number);
+            if (a < 11 || (a === 11 && b < 15)) {
+              console.error("npm " + process.argv[1] + " is older than 11.15.0 (needed by npm stage publish)");
+              process.exit(1);
+            }' "$v"
+      # No dependency in package-lock.json has an install script, so none runs
+      # with the OIDC token in reach. prepack (`npm run build`, tsc only, from
+      # this repository) still runs at publish, so lib/ and plugin/build are
       # produced here rather than trusted from an artifact.
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Stage publish (OIDC, no token)
         run: npm stage publish --provenance --access public
       # The attestation package releases with the same version; its prepack
