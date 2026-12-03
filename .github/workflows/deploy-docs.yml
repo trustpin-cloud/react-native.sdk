@@ -10,7 +10,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-docs
+  # One group per ref: a run from another branch (refused by require-main) can never
+  # cancel a deploy in progress on main.
+  group: deploy-docs-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
