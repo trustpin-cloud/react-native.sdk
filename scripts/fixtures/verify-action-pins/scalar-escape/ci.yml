@@ -1,0 +1,16 @@
+# Fixture (verify-action-pins self-test): a block scalar ends where its indentation
+# ends; a `uses` key after it (or a "scalar" whose first line is not indented past
+# the key) is a key again and is checked.
+name: scalar-escape
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo inside the scalar
+        uses: example/lightweight@main
+      - run: |
+        uses: example/lightweight@main
+      - run: |2
+          uses: example/lightweight@main

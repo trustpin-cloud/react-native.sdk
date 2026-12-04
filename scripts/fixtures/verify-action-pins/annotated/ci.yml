@@ -1,0 +1,8 @@
+# Fixture (verify-action-pins self-test): annotated tag; the pin is the peeled commit
+name: annotated
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example/annotated@cccccccccccccccccccccccccccccccccccccccc # v2.0.0

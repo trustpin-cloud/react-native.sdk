@@ -1,0 +1,8 @@
+# Fixture (verify-action-pins self-test): both sources resolve the tag to another commit
+name: mismatch
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example/mismatch@1111111111111111111111111111111111111111 # v3.0.0

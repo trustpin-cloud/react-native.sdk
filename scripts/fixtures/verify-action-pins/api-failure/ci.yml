@@ -1,0 +1,8 @@
+# Fixture (verify-action-pins self-test): the REST API call fails
+name: api-failure
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example/apifail@1111111111111111111111111111111111111111 # v1.0.0

@@ -1,0 +1,8 @@
+# Fixture (verify-action-pins self-test): the REST API answers without a commit
+name: api-garbage
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: example/apigarbage@1111111111111111111111111111111111111111 # v1.0.0
