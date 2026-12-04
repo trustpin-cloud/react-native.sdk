@@ -148,8 +148,11 @@ npx expo run:ios      # or: npx expo run:android
 ```
 
 The plugin writes the native config files, wires the native init call on both
-platforms, and applies the Android toolchain requirements (Kotlin 2.2.0, minSdk
-25). Expo Go cannot run pinning — it is native code — so use a development build.
+platforms, and raises the Android toolchain to the SDK's minimums (Kotlin
+2.2.0, minSdk 25). It never lowers them: an app already on a newer Kotlin
+(set in `android/build.gradle` or through `expo-build-properties`) or a higher
+minSdk keeps its own. Expo Go cannot run pinning — it is native code — so use
+a development build.
 
 Credentials are not secret, but they identify your project; keep them out of
 public source with `app.config.js` and environment variables.

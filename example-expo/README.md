@@ -2,8 +2,8 @@
 
 An Expo app that gets its pinning entirely from the config plugin. Nothing
 native is hand-written here: `expo prebuild` generates the credential files,
-injects both native init calls, and pins the Android toolchain. This example is
-the plugin's living test.
+injects both native init calls, and raises the Android toolchain to the SDK's
+minimums. This example is the plugin's living test.
 
 Expo Go cannot run it — pinning is native code — so use a development build.
 
