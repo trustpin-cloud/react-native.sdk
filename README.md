@@ -38,7 +38,7 @@ holds no lever that disables or reconfigures pinning.
 |---|---|
 | React Native | **0.85** (New Architecture only) |
 | iOS | 15.0+ |
-| Android | minSdk 25 (Android 7.1), **Kotlin 2.3.0**, **OkHttp 4.12.0** |
+| Android | minSdk 25 (Android 7.1), **Kotlin 2.2.0+**, **OkHttp 4.12.0** |
 | Node | 22.11+ |
 
 On Android the package raises React Native's OkHttp to 4.12.0 (an app already
@@ -148,7 +148,7 @@ npx expo run:ios      # or: npx expo run:android
 ```
 
 The plugin writes the native config files, wires the native init call on both
-platforms, and applies the Android toolchain requirements (Kotlin 2.3.0, minSdk
+platforms, and applies the Android toolchain requirements (Kotlin 2.2.0, minSdk
 25). Expo Go cannot run pinning — it is native code — so use a development build.
 
 Credentials are not secret, but they identify your project; keep them out of
@@ -261,11 +261,11 @@ version used by the app build with the runtime requirement.
 ```groovy
 buildscript {
     ext {
-        kotlinVersion = "2.3.0"
+        kotlinVersion = "2.2.0"
         minSdkVersion = 25   // TrustPin requires 25; RN's default is 24
     }
     dependencies {
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.0")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")
     }
 }
 ```

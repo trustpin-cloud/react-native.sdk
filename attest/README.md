@@ -25,7 +25,7 @@ verifying tokens are covered at [docs.trustpin.cloud](https://docs.trustpin.clou
 | React Native | **0.85** (New Architecture only) |
 | `@trustpin/react-native` | the same version, **8.0.x** |
 | iOS | 15.0+ |
-| Android | minSdk 25 (Android 7.1), **Kotlin 2.3.0** |
+| Android | minSdk 25 (Android 7.1), **Kotlin 2.2.0+** |
 | Verifier | contract version 2 or newer (verifier 1.0.0 or later) |
 
 ## Installation

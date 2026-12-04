@@ -246,8 +246,8 @@ describe('Android toolchain pins', () => {
     const patched = patchProjectBuildGradle(PROJECT_BUILD_GRADLE);
     // ext alone has no effect: React Native's included Gradle build pins the
     // Kotlin plugin version for the whole project.
-    expect(patched).toContain('kotlinVersion = "2.3.0"');
-    expect(patched).toContain('classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.0")');
+    expect(patched).toContain('kotlinVersion = "2.2.0"');
+    expect(patched).toContain('classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")');
   });
 
   it('replaces an existing pinned Kotlin version', () => {
@@ -256,7 +256,7 @@ describe('Android toolchain pins', () => {
       'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.0")',
     );
     const patched = patchProjectBuildGradle(pinned);
-    expect(patched).toContain('kotlin-gradle-plugin:2.3.0');
+    expect(patched).toContain('kotlin-gradle-plugin:2.2.0');
     expect(patched).not.toContain('kotlin-gradle-plugin:2.0.0');
   });
 
@@ -276,7 +276,7 @@ describe('Android toolchain pins', () => {
 
     it('pins the Kotlin plugin on the classpath', () => {
       expect(patchProjectBuildGradle(EXPO_BUILD_GRADLE)).toContain(
-        'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.0")',
+        'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")',
       );
     });
 

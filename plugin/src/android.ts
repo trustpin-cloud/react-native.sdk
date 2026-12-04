@@ -80,8 +80,8 @@ export function addStartCall(contents: string, logLevel?: string): string {
  * Pins the Kotlin toolchain and the Android floor in the root build.gradle.
  *
  * Both are requirements of the native SDK rather than preferences: the Kotlin
- * SDK ships 2.3.0 metadata that React Native's default 2.1.20 toolchain cannot
- * read, and the SDK's own floor is minSdk 25.
+ * SDK ships 2.3 metadata that React Native's default 2.1.20 toolchain cannot
+ * read (2.2.0 is the oldest that can), and the SDK's own floor is minSdk 25.
  */
 export function patchProjectBuildGradle(contents: string): string {
   let next = contents;
