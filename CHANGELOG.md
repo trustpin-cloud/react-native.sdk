@@ -7,81 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [8.0.0]
 
-Requires the TrustPin native SDKs 8.0.x. Every item marked **Breaking** has a
-migration note in the README ("Migrating to 8.0.0"). Going back from 8.0.0 to
-a 7.x release of this package is not supported.
+Requires the TrustPin native SDKs 8.0.x. Read "Migrating to 8.0.0" in the
+README before upgrading. Downgrading to 7.x is not supported.
 
 ### Added
 
-- `validateConnection` resolves with a `TrustPinVerificationOutcome`: whether
-  the server was accepted, which kind of pin matched (`matchedPin`) and whether
-  the domain's certificate authority policy matched (`caCoverage`). Code that
-  ignores the value needs no change.
-- `TrustPin.onVerificationOutcome(listener)`: one event per verification,
-  accepted or refused, with the domain and its outcome. Events from before
-  JavaScript starts are replayed to the first subscriber.
-  `onValidationEvent` is unchanged: a `null` code is still a success.
-- The error code `PLATFORM_TRUST_FAILED` (`TrustPinErrorCodes.PLATFORM_TRUST_FAILED`).
-- iOS: both packages ship a `Package.swift` for React Native's Swift Package
-  Manager mode (React Native 0.88 and later).
+- Certificate authority pinning, on supported platform versions.
+- `validateConnection` resolves with a `TrustPinVerificationOutcome`.
+- `TrustPin.onVerificationOutcome(listener)`: verification outcome events.
+- Error code `PLATFORM_TRUST_FAILED`.
+- iOS: experimental support for React Native's Swift Package Manager mode
+  (React Native 0.88 and later).
 
 ### Changed
 
-- **Breaking:** the native iOS SDK now comes through Swift Package Manager
-  (swift.sdk) via the library's podspec; CocoaPods trunk no longer carries
-  TrustPin.
-- **Breaking:** bare React Native apps call `trustpin_post_install(installer)`
-  in the `post_install` block of `ios/Podfile`, which embeds TrustPinKit (and
-  TrustPinAttestKit) in the app; without it the iOS build fails with an error
-  naming the line. The Expo config plugin adds the call at prebuild.
-- **Breaking:** a server that the system does not trust, or whose certificate
-  is not valid for the host, is refused in every mode, `permissive` included,
-  and is reported as `PLATFORM_TRUST_FAILED` by `validateConnection` and in
-  the validation events. In 7.x, `validateConnection` checked the pins only,
-  and a connection refused for this reason sent no validation event.
-- **Breaking:** `validateConnection` takes a bare host name in ASCII form or
-  an IP address. A value containing `://`, `/`, `@`, whitespace, or `:` other
-  than in an IPv6 address is rejected with `INVALID_ARGUMENTS`; the value is no
-  longer trimmed. On Android, 7.x accepted a URL and removed its scheme, port
-  and path.
-- `validateConnection` validates the server in one native call, in this
-  order: system trust, the host name, then the pins. `timeoutMs` bounds the
-  whole call: undefined or not positive uses 30 seconds, other values are
-  clamped to 10–120 seconds. A timeout rejects with
-  `FETCH_CERTIFICATE_TIMEOUT`, which also covers `awaitConfiguration` and
-  connections that waited for the configuration.
-- **Breaking:** a server certificate must list the host among its subject
-  alternative names; a host named only as the common name is refused.
-- **Breaking:** a configuration published for another project is refused
-  (`CONFIG_INTEGRITY_FAILED`), and a configuration that lists a domain twice
-  fails verification (`CONFIGURATION_VALIDATION_FAILED`).
-- **Breaking:** a configuration served from `configurationUrl` must be the
-  exact signed file. An embedded configuration must be a copy of one
-  published for the project; a downloaded configuration older than it, or of
-  the same version with other content, is refused.
-- Certificate authority policies apply on iOS and iPadOS 17.5 and later and
-  on Android 10 and later. Elsewhere, only the leaf pins of a domain apply.
-- **Breaking:** Android: requires OkHttp 4.12.0 or later. The package raises
-  React Native's OkHttp to 4.12.0; an app on a later version keeps it. If an
-  app holds OkHttp below 4.12.0, `TrustPinReactNative.start` throws an
-  `IllegalStateException` naming the version found, and React Native's network
-  requests fail until it is fixed.
-- **Breaking:** iPhone and iPad apps that run on a Mac with Apple silicon must
-  be signed with the application identifier entitlement of their own App ID;
-  without it, setup fails there with `CONFIG_INTEGRITY_FAILED`.
-- Native dependencies: the swift.sdk Swift package (TrustPinKit,
-  TrustPinAttestKit) up to the next minor from 8.0.0; `cloud.trustpin:kotlin-sdk` and
-  `cloud.trustpin:trustpin-okhttp` `strictly("[8.0.0, 8.1.0)")`.
-
-### Documentation
-
-- README: what is pinned on each platform and the limits of a pinned
-  connection. WebSockets on iOS are not pinned; on Android they are checked
-  when they open. An open connection to a host may carry further requests
-  after a configuration change, and a request already sent is not recalled.
-- README: on Android, replacing React Native's OkHttp client factory after
-  `TrustPinReactNative.start`, or setting a custom `sslSocketFactory` or
-  `hostnameVerifier` on a client built from it, is not supported.
+- **Breaking:** iOS: the native SDK is installed through Swift Package
+  Manager. Bare apps add `trustpin_post_install(installer)` to the Podfile's
+  `post_install` block; the Expo config plugin adds it for Expo apps.
+- **Breaking:** server validation is stricter and applies in every mode,
+  `permissive` included.
+- **Breaking:** `validateConnection` takes a host name or an IP address.
+- **Breaking:** iOS apps running on a Mac with Apple silicon must be signed
+  with their own App ID.
+- **Breaking:** Android requires OkHttp 4.12.0 or later.
+- Native SDKs updated to 8.0.x.
 
 ## [7.1.1]
 

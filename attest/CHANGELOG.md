@@ -7,31 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [8.0.0]
 
-Requires the native attestation modules 8.0.x and `@trustpin/react-native`
-8.0.x, released together. Going back from 8.0.0 to a 7.x release of this
-package is not supported.
+Requires `@trustpin/react-native` 8.0.x and the TrustPin native SDKs 8.0.x.
+Downgrading to 7.x is not supported.
 
 ### Added
 
-- iOS: a `Package.swift` for React Native's Swift Package Manager mode
+- iOS: experimental support for React Native's Swift Package Manager mode
   (React Native 0.88 and later).
 
 ### Changed
 
-- **Breaking:** the native iOS SDK now comes through Swift Package Manager
-  (swift.sdk) via the library's podspec; CocoaPods trunk no longer carries
-  TrustPin. The `trustpin_post_install(installer)` Podfile line from
-  `@trustpin/react-native` 8.0.0 embeds TrustPinAttestKit too.
-- **Breaking:** attested hosts are written in ASCII form: an internationalized
-  name in its `xn--` form, in `TrustPin-Info.plist`, `trustpin.json` and the
-  config plugin.
-- Native dependencies: the swift.sdk Swift package (TrustPinAttestKit,
-  TrustPinKit) up to the next minor from 8.0.0;
-  `cloud.trustpin:kotlin-attest` and `cloud.trustpin:kotlin-sdk`
-  `strictly("[8.0.0, 8.1.0)")`. The peer dependency on `@trustpin/react-native`
-  is `~8.0.0`.
-- Calls to your verifier are pinned with the behaviour of
-  `@trustpin/react-native` 8.0.0; see its README, "Migrating to 8.0.0".
+- **Breaking:** iOS: the native SDK is installed through Swift Package
+  Manager; the `trustpin_post_install(installer)` Podfile line from
+  `@trustpin/react-native` covers this package too.
+- **Breaking:** attested hosts must be written in ASCII form. See
+  "Migrating to 8.0.0" in the README.
+- Native SDKs updated to 8.0.x.
 
 ## [7.1.1]
 
