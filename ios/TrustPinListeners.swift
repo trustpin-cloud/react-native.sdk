@@ -29,6 +29,58 @@ final class TrustPinValidationForwarder: TrustPinValidationListener, @unchecked 
             TrustPinEventKey.timestampMs: trustPinNowMs(),
         ])
     }
+
+    /// Called once per verification, separately from the success and failure
+    /// callbacks, so it goes to its own stream: the validation stream keeps
+    /// its meaning (absent code is a success).
+    func onValidationOutcome(instanceId: String, domain: String, outcome: TrustPinVerificationOutcome) {
+        var event = outcome.wire
+        event[TrustPinEventKey.domain] = domain
+        event[TrustPinEventKey.timestampMs] = trustPinNowMs()
+        TrustPinEventHub.shared.recordOutcome(event)
+    }
+}
+
+extension TrustPinVerificationOutcome {
+    /// The outcome as it crosses the bridge: `{isAccepted, matchedPin,
+    /// caCoverage}` with the Swift case names, identical on both platforms.
+    var wire: [String: Any] {
+        [
+            TrustPinEventKey.isAccepted: isAccepted,
+            TrustPinEventKey.matchedPin: wireName(for: matchedPin),
+            TrustPinEventKey.caCoverage: wireName(for: caCoverage),
+        ]
+    }
+}
+
+/// The native SDK adds cases only in a minor release, and this package's
+/// dependency admits patch releases only, so `@unknown default` is not
+/// reached in practice; if it were, it reports no match.
+func wireName(for matchedPin: TrustPinMatchedPin) -> String {
+    switch matchedPin {
+    case .leafCertificate: return "leafCertificate"
+    case .leafKey:         return "leafKey"
+    case .issuerKey:       return "issuerKey"
+    case .rootKey:         return "rootKey"
+    case .noPin:           return "noPin"
+    @unknown default:      return "noPin"
+    }
+}
+
+/// See `wireName(for: TrustPinMatchedPin)`: an unknown case reports
+/// `unavailable`.
+func wireName(for coverage: TrustPinCACoverage) -> String {
+    switch coverage {
+    case .matched:          return "matched"
+    case .notMatched:       return "notMatched"
+    case .notConfigured:    return "notConfigured"
+    case .unsupported:      return "unsupported"
+    case .expired:          return "expired"
+    case .ineligibleOrigin: return "ineligibleOrigin"
+    case .invalidPolicy:    return "invalidPolicy"
+    case .unavailable:      return "unavailable"
+    @unknown default:       return "unavailable"
+    }
 }
 
 /// Forwards native SDK log output (already filtered by the configured log

@@ -13,9 +13,33 @@ export type ValidationEventPayload = {
   domain: string;
   /**
    * Stable error code for a definitive failure verdict (PINS_MISMATCH,
-   * ALL_PINS_EXPIRED, DOMAIN_NOT_REGISTERED). Absent on success events.
+   * ALL_PINS_EXPIRED, DOMAIN_NOT_REGISTERED, PLATFORM_TRUST_FAILED). Absent
+   * on success events.
    */
   code?: string;
+  /** Epoch milliseconds, stamped natively when the event was produced. */
+  timestampMs: number;
+};
+
+/**
+ * The verification outcome as it crosses the bridge. The strings are the
+ * native case names: `matchedPin` is one of leafCertificate, leafKey,
+ * issuerKey, rootKey, noPin; `caCoverage` one of matched, notMatched,
+ * notConfigured, unsupported, expired, ineligibleOrigin, invalidPolicy,
+ * unavailable.
+ */
+export type VerificationOutcomePayload = {
+  isAccepted: boolean;
+  matchedPin: string;
+  caCoverage: string;
+};
+
+/** One verification outcome event, flat on the wire. */
+export type OutcomeEventPayload = {
+  domain: string;
+  isAccepted: boolean;
+  matchedPin: string;
+  caCoverage: string;
   /** Epoch milliseconds, stamped natively when the event was produced. */
   timestampMs: number;
 };
@@ -31,7 +55,11 @@ export type LogEventPayload = {
 export interface Spec extends TurboModule {
   awaitConfiguration(timeoutMs?: number): Promise<void>;
   isConfigurationLoaded(): Promise<boolean>;
-  validateConnection(host: string, port: number, timeoutMs?: number): Promise<void>;
+  validateConnection(
+    host: string,
+    port: number,
+    timeoutMs?: number,
+  ): Promise<VerificationOutcomePayload>;
   setLogLevel(level: string): Promise<void>;
   /**
    * Flushes a buffered stream of early native events to the emitter once a
@@ -39,8 +67,10 @@ export interface Spec extends TurboModule {
    */
   flushEarlyValidationEvents(): void;
   flushEarlyLogEvents(): void;
+  flushEarlyOutcomeEvents(): void;
   readonly onValidationEvent: EventEmitter<ValidationEventPayload>;
   readonly onLogEvent: EventEmitter<LogEventPayload>;
+  readonly onVerificationOutcome: EventEmitter<OutcomeEventPayload>;
 }
 
 export default TurboModuleRegistry.get<Spec>('TrustPinReactNative');

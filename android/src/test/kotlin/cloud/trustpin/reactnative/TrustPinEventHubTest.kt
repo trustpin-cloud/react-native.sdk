@@ -10,12 +10,14 @@ class TrustPinEventHubTest {
 
     private val validation = mutableListOf<Map<String, Any?>>()
     private val logs = mutableListOf<Map<String, Any?>>()
+    private val outcomes = mutableListOf<Map<String, Any?>>()
 
     @BeforeTest
     fun setUp() {
         TrustPinEventHub.resetForTesting()
         validation.clear()
         logs.clear()
+        outcomes.clear()
     }
 
     @AfterTest
@@ -27,6 +29,7 @@ class TrustPinEventHubTest {
         TrustPinEventHub.attach(
             emitValidation = { validation += it },
             emitLog = { logs += it },
+            emitOutcome = { outcomes += it },
         )
     }
 
@@ -130,5 +133,29 @@ class TrustPinEventHubTest {
         assertEquals(32, validation.size)
         assertEquals("host-8", validation.first()[EventKey.DOMAIN], "oldest events drop first")
         assertEquals("host-39", validation.last()[EventKey.DOMAIN])
+    }
+
+    @Test
+    fun outcomeBufferBoundedAndFlushed() {
+        repeat(40) { TrustPinEventHub.recordOutcome(mapOf(EventKey.DOMAIN to "host-$it")) }
+        attach()
+
+        // The other streams' triggers leave the outcome backlog alone.
+        TrustPinEventHub.flushValidation()
+        TrustPinEventHub.flushLog()
+        assertTrue(outcomes.isEmpty(), "outcomes wait for their own trigger")
+        assertTrue(validation.isEmpty(), "outcomes never reach the validation stream")
+
+        TrustPinEventHub.flushOutcome()
+        assertEquals(32, outcomes.size)
+        assertEquals("host-8", outcomes.first()[EventKey.DOMAIN], "oldest events drop first")
+        assertEquals("host-39", outcomes.last()[EventKey.DOMAIN])
+
+        TrustPinEventHub.flushOutcome()
+        assertEquals(32, outcomes.size, "a second flush must not replay the buffer again")
+
+        TrustPinEventHub.recordOutcome(mapOf(EventKey.DOMAIN to "live.example.com"))
+        assertEquals("live.example.com", outcomes.last()[EventKey.DOMAIN], "delivered live after the flush")
+        assertTrue(validation.isEmpty())
     }
 }

@@ -5,6 +5,8 @@
 # First-time setup (only needed once, or after the target/Podfile changes):
 #   ruby scripts/gen-ios-test-target.rb
 #   (cd example/ios && pod install)
+# TrustPinKit comes from the swift.sdk Swift package, which xcodebuild resolves
+# on the first build (network access to github.com needed).
 #
 # Usage:
 #   scripts/test-ios.sh                 # auto-selects a booted/available iPhone sim

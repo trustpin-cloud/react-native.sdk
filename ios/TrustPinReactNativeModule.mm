@@ -25,6 +25,8 @@ RCT_EXPORT_MODULE(TrustPinReactNative)
       [weakSelf emitOnValidationEvent:event];
     } log:^(NSDictionary *event) {
       [weakSelf emitOnLogEvent:event];
+    } outcome:^(NSDictionary *event) {
+      [weakSelf emitOnVerificationOutcome:event];
     }];
   }
   return self;
@@ -84,6 +86,11 @@ RCT_EXPORT_MODULE(TrustPinReactNative)
 - (void)flushEarlyLogEvents
 {
   [TrustPinBridge flushEarlyLogEvents];
+}
+
+- (void)flushEarlyOutcomeEvents
+{
+  [TrustPinBridge flushEarlyOutcomeEvents];
 }
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:

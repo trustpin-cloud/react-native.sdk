@@ -9,7 +9,7 @@ Play Integrity), then renews a short-lived token cheaply. The token travels in
 the `TrustPin-Attestation` header, and your API or gateway verifies it.
 
 This package is a thin wrapper of the native attestation modules,
-`TrustPinAttestKit` and `cloud.trustpin:kotlin-attest` 7.1.x. It is separate
+`TrustPinAttestKit` and `cloud.trustpin:kotlin-attest` 8.0.x. It is separate
 from [`@trustpin/react-native`](https://www.npmjs.com/package/@trustpin/react-native),
 the pinning package, which it requires: the SDK pins its calls to your
 verifier, and adds the header to your app's requests.
@@ -23,9 +23,9 @@ verifying tokens are covered at [docs.trustpin.cloud](https://docs.trustpin.clou
 | | Minimum |
 |---|---|
 | React Native | **0.85** (New Architecture only) |
-| `@trustpin/react-native` | the same version, **7.1.x** |
+| `@trustpin/react-native` | the same version, **8.0.x** |
 | iOS | 15.0+ |
-| Android | minSdk 25 (Android 7.1), **Kotlin 2.3.0** |
+| Android | minSdk 25 (Android 7.1), **Kotlin 2.2.0+** |
 | Verifier | contract version 2 or newer (verifier 1.0.0 or later) |
 
 ## Installation
@@ -35,6 +35,12 @@ npm install @trustpin/react-native @trustpin/react-native-attest
 ```
 
 Both packages must be on the same version.
+
+**Upgrading from 7.x:** attested hosts are written in ASCII form (an
+internationalized name in its `xn--` form). Calls to your verifier are pinned,
+so the pinning changes of 8.0.0 apply to them too; see "Migrating to 8.0.0" in
+the [`@trustpin/react-native` README](https://github.com/trustpin-cloud/react-native.sdk#migrating-to-800). Going back
+from 8.0.0 to a 7.x release is not supported.
 
 ## Before you write code
 
@@ -78,7 +84,7 @@ development build.
 | Prop | Type | Notes |
 |------|------|-------|
 | `verifierUrl` | string | Your verifier, `https://` on a host name, without credentials, query or fragment. Set it with `attestedHosts`, or neither when your pinning `configFile`s already carry the keys. |
-| `attestedHosts` | string[] | The hosts that receive the header: exact names, or `*.example.com` for exactly one label. No other host ever receives it. |
+| `attestedHosts` | string[] | The hosts that receive the header, in ASCII form: exact names, or `*.example.com` for exactly one label. No other host ever receives it. |
 | `googleCloudProjectNumber` | string | Android, when the policy uses Play Integrity. |
 | `appAttestEnvironment` | `development` \| `production` | The iOS entitlement's value. Defaults to `production`. |
 | `logLevel` | `none` \| `error` \| `warning` \| `info` \| `debug` | Passed to the native init helper. |
@@ -137,7 +143,11 @@ override fun onCreate() {
 }
 ```
 
-Then `cd ios && pod install`, and rebuild. Setup makes no verifier call: it
+Then `cd ios && pod install`, and rebuild. The Podfile's
+`trustpin_post_install(installer)` line from the
+[`@trustpin/react-native` setup](https://github.com/trustpin-cloud/react-native.sdk#3-ios--embed-the-native-sdk)
+also embeds TrustPinAttestKit once this package is installed; there is no
+second line to add. Setup makes no verifier call: it
 validates the configuration and loads a device key from an earlier launch. A
 failure never crashes the app; it shows in the log and the state, and requests
 go out without the header.

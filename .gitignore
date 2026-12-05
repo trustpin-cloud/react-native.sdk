@@ -53,3 +53,9 @@ example-expo/.expo/
 !**/TrustPin-Info.plist.example
 **/trustpin.json
 !**/trustpin.json.example
+
+# SwiftPM state from `swift package` runs against Package.swift
+/Package.resolved
+/attest/Package.resolved
+.build/
+.swiftpm/

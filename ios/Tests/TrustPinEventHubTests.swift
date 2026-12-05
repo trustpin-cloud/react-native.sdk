@@ -10,6 +10,7 @@ final class TrustPinEventHubTests: XCTestCase {
 
     private var validation: [[String: Any]] = []
     private var logs: [[String: Any]] = []
+    private var outcomes: [[String: Any]] = []
 
     private var hub: TrustPinEventHub { .shared }
 
@@ -18,6 +19,7 @@ final class TrustPinEventHubTests: XCTestCase {
         hub.resetForTesting()
         validation.removeAll()
         logs.removeAll()
+        outcomes.removeAll()
     }
 
     override func tearDown() {
@@ -28,7 +30,8 @@ final class TrustPinEventHubTests: XCTestCase {
     private func attach() {
         hub.attach(
             emitValidation: { [weak self] in self?.validation.append($0) },
-            emitLog: { [weak self] in self?.logs.append($0) }
+            emitLog: { [weak self] in self?.logs.append($0) },
+            emitOutcome: { [weak self] in self?.outcomes.append($0) }
         )
     }
 
@@ -142,5 +145,32 @@ final class TrustPinEventHubTests: XCTestCase {
         XCTAssertEqual(validation.count, 32)
         XCTAssertEqual(validation.first?[TrustPinEventKey.domain] as? String, "host-8", "oldest events drop first")
         XCTAssertEqual(validation.last?[TrustPinEventKey.domain] as? String, "host-39")
+    }
+
+    func testOutcomeBufferBoundedAndFlushed() {
+        for i in 0..<40 { hub.recordOutcome([TrustPinEventKey.domain: "host-\(i)"]) }
+        attach()
+
+        // The other streams' triggers leave the outcome backlog alone.
+        hub.flushValidation()
+        hub.flushLog()
+        hub.syncForTesting()
+        XCTAssertTrue(outcomes.isEmpty, "outcomes wait for their own trigger")
+        XCTAssertTrue(validation.isEmpty, "outcomes never reach the validation stream")
+
+        hub.flushOutcome()
+        hub.syncForTesting()
+        XCTAssertEqual(outcomes.count, 32)
+        XCTAssertEqual(outcomes.first?[TrustPinEventKey.domain] as? String, "host-8", "oldest events drop first")
+        XCTAssertEqual(outcomes.last?[TrustPinEventKey.domain] as? String, "host-39")
+
+        hub.flushOutcome()
+        hub.syncForTesting()
+        XCTAssertEqual(outcomes.count, 32, "a second flush must not replay the buffer again")
+
+        hub.recordOutcome([TrustPinEventKey.domain: "live.example.com"])
+        hub.syncForTesting()
+        XCTAssertEqual(outcomes.last?[TrustPinEventKey.domain] as? String, "live.example.com")
+        XCTAssertTrue(validation.isEmpty)
     }
 }

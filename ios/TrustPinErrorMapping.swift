@@ -8,6 +8,7 @@ enum TrustPinErrorCode {
     static let configurationValidationFailed = "CONFIGURATION_VALIDATION_FAILED"
     static let configIntegrityFailed = "CONFIG_INTEGRITY_FAILED"
     static let invalidServerCert = "INVALID_SERVER_CERT"
+    static let platformTrustFailed = "PLATFORM_TRUST_FAILED"
     static let pinsMismatch = "PINS_MISMATCH"
     static let allPinsExpired = "ALL_PINS_EXPIRED"
     static let domainNotRegistered = "DOMAIN_NOT_REGISTERED"
@@ -20,8 +21,10 @@ enum TrustPinErrorCode {
     static let setLogLevelError = "SET_LOG_LEVEL_ERROR"
 }
 
-/// Translates a `TrustPinErrors` case into the stable string code. Unknown
-/// future cases fall through to `INVALID_PROJECT_CONFIG`.
+/// Translates a `TrustPinErrors` case into the stable string code. Every
+/// known case is listed, so a case added by a newer native SDK is a compiler
+/// warning (`@unknown default`); until mapped it reports
+/// `INVALID_PROJECT_CONFIG`. The request is refused either way.
 func mapTrustPinError(_ error: TrustPinErrors) -> String {
     switch error {
     case .invalidProjectConfig:          return TrustPinErrorCode.invalidProjectConfig
@@ -34,6 +37,7 @@ func mapTrustPinError(_ error: TrustPinErrors) -> String {
     case .domainNotRegistered:           return TrustPinErrorCode.domainNotRegistered
     case .timeout:                       return TrustPinErrorCode.fetchCertificateTimeout
     case .configIntegrityFailed:         return TrustPinErrorCode.configIntegrityFailed
+    case .platformTrustFailed:           return TrustPinErrorCode.platformTrustFailed
     @unknown default:                    return TrustPinErrorCode.invalidProjectConfig
     }
 }

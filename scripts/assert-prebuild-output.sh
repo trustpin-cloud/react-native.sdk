@@ -106,7 +106,7 @@ case "$PLATFORM" in
     fi
 
     assert_contains android/build.gradle \
-      'org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.0' "Kotlin plugin pinned on the classpath"
+      'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0' "Kotlin plugin pinned on the classpath"
     grep -qE 'minSdkVersion *= *(2[5-9]|[3-9][0-9])' android/build.gradle ||
       fail "minSdkVersion is not pinned to 25 or higher in android/build.gradle"
     pass "minSdkVersion pinned to the SDK floor"

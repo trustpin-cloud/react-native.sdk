@@ -22,11 +22,23 @@ Pod::Spec.new do |s|
   s.private_header_files = ["ios/TrustPinReactNativeAttestModule.h"]
   s.pod_target_xcconfig = { "DEFINES_MODULE" => "YES" }
 
-  # Native attestation module, locked to the 7.1.x line, the same line as
+  # Native attestation module, locked to the 8.0.x line, the same line as
   # @trustpin/react-native: it registers itself on the pinning SDK's default
-  # instance, so both resolve one TrustPinKit.
-  s.dependency "TrustPinAttestKit", "~> 7.1.0"
-  s.dependency "TrustPinKit", "~> 7.1.0"
+  # instance, so both resolve one TrustPinKit. Both come from the swift.sdk
+  # Swift package, added to the Pods project by React Native's spm_dependency
+  # helper at `pod install`. The URL and requirement match
+  # TrustPinReactNative.podspec exactly: the helper adds the package once, with
+  # the requirement of whichever podspec it sees first.
+  unless defined?(spm_dependency)
+    raise Pod::Informative, "#{s.name} needs React Native's spm_dependency " \
+      "helper (react-native >= 0.85): run `pod install` from a React Native app " \
+      "whose Podfile requires react_native_pods.rb."
+  end
+  spm_dependency(s,
+    url: "https://github.com/trustpin-cloud/swift.sdk",
+    requirement: { kind: "upToNextMinorVersion", minimumVersion: "8.0.0" },
+    products: ["TrustPinAttestKit", "TrustPinKit"]
+  )
 
   # React Native core + New Architecture (TurboModule codegen) dependencies.
   install_modules_dependencies(s)

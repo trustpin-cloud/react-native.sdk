@@ -57,12 +57,13 @@ export const MODES = ['strict', 'permissive'] as const;
 export const MIN_SDK_VERSION = 25;
 
 /**
- * The TrustPin Kotlin SDK is published with Kotlin 2.3.0 binary metadata.
- * React Native's Gradle plugin still pins 2.1.20, which cannot read it, and an
+ * The TrustPin Kotlin SDK is published with Kotlin 2.3 binary metadata, which
+ * Kotlin 2.2.0 and newer can read. React Native's Gradle plugin still pins
+ * 2.1.20, which cannot read it, and an
  * app's `ext.kotlinVersion` does not override that — the Kotlin plugin version
  * has to be pinned on the buildscript classpath.
  */
-export const REQUIRED_KOTLIN_VERSION = '2.3.0';
+export const REQUIRED_KOTLIN_VERSION = '2.2.0';
 
 export class TrustPinPluginError extends Error {
   constructor(message: string) {

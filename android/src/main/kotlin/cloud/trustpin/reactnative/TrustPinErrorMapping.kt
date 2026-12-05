@@ -14,6 +14,7 @@ internal object ErrorCode {
     const val CONFIGURATION_VALIDATION_FAILED = "CONFIGURATION_VALIDATION_FAILED"
     const val CONFIG_INTEGRITY_FAILED = "CONFIG_INTEGRITY_FAILED"
     const val INVALID_SERVER_CERT = "INVALID_SERVER_CERT"
+    const val PLATFORM_TRUST_FAILED = "PLATFORM_TRUST_FAILED"
     const val PINS_MISMATCH = "PINS_MISMATCH"
     const val ALL_PINS_EXPIRED = "ALL_PINS_EXPIRED"
     const val DOMAIN_NOT_REGISTERED = "DOMAIN_NOT_REGISTERED"
@@ -39,13 +40,15 @@ internal typealias HandlerOperation = suspend () -> Any?
 
 /**
  * Translates a [TrustPinError] into the stable string code sent to JavaScript.
- * Unknown future cases fall through to `INVALID_PROJECT_CONFIG`.
+ * The `when` has no `else`: [TrustPinError] is sealed, so a case added by a
+ * newer native SDK is a compile error here rather than a silent fallback.
  */
 internal fun mapTrustPinError(error: TrustPinError): String = when (error) {
     is TrustPinError.InvalidProjectConfig -> ErrorCode.INVALID_PROJECT_CONFIG
     is TrustPinError.AlreadyInitialized -> ErrorCode.ALREADY_INITIALIZED
     is TrustPinError.ErrorFetchingPinningInfo -> ErrorCode.ERROR_FETCHING_PINNING_INFO
     is TrustPinError.InvalidServerCert -> ErrorCode.INVALID_SERVER_CERT
+    is TrustPinError.PlatformTrustFailed -> ErrorCode.PLATFORM_TRUST_FAILED
     is TrustPinError.PinsMismatch -> ErrorCode.PINS_MISMATCH
     is TrustPinError.AllPinsExpired -> ErrorCode.ALL_PINS_EXPIRED
     is TrustPinError.ConfigurationValidationFailed -> ErrorCode.CONFIGURATION_VALIDATION_FAILED
@@ -59,7 +62,6 @@ internal fun mapTrustPinError(error: TrustPinError): String = when (error) {
     is TrustPinError.LockTimeout -> ErrorCode.LOCK_TIMEOUT
     is TrustPinError.SSLContextSetupFailed -> ErrorCode.SSL_CONTEXT_SETUP_FAILED
     is TrustPinError.UnsupportedDevice -> ErrorCode.UNSUPPORTED_DEVICE
-    else -> ErrorCode.INVALID_PROJECT_CONFIG
 }
 
 /**

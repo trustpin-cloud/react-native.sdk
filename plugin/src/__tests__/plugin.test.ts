@@ -1,5 +1,10 @@
-import { addStartCall as addAndroidStartCall, buildAssetJson, patchProjectBuildGradle } from '../android';
-import { addStartCall as addIosStartCall, buildPlist } from '../ios';
+import {
+  addStartCall as addAndroidStartCall,
+  buildAssetJson,
+  declaredKotlinVersion,
+  patchProjectBuildGradle,
+} from '../android';
+import { addPodfilePostInstall, addStartCall as addIosStartCall, buildPlist } from '../ios';
 import { resolveProps, TrustPinPluginError } from '../types';
 
 const CREDENTIALS = {
@@ -165,6 +170,46 @@ describe('generated config files', () => {
   });
 });
 
+// The post_install block of the Podfile Expo SDK 57 prebuild generates.
+const EXPO_PODFILE = `target 'TrustPinExpoExample' do
+  use_expo_modules!
+
+  post_install do |installer|
+    react_native_post_install(
+      installer,
+      config[:reactNativePath],
+      :mac_catalyst_enabled => false,
+      :ccache_enabled => ccache_enabled?(podfile_properties),
+    )
+  end
+end
+`;
+
+describe('iOS Podfile post_install', () => {
+  it('calls trustpin_post_install inside post_install', () => {
+    const patched = addPodfilePostInstall(EXPO_PODFILE);
+    const block = patched.slice(patched.indexOf('post_install do |installer|'));
+    expect(block).toMatch(/^post_install do \|installer\|\n[\s\S]*^ {4}trustpin_post_install\(installer\)\n/m);
+    expect(block.indexOf('trustpin_post_install(installer)')).toBeLessThan(block.indexOf('  end'));
+    expect(patched).toContain('react_native_post_install(');
+  });
+
+  it('uses the block parameter name', () => {
+    const patched = addPodfilePostInstall(EXPO_PODFILE.replace('|installer|', '|i|'));
+    expect(patched).toContain('trustpin_post_install(i)');
+  });
+
+  it('is idempotent across prebuilds', () => {
+    const once = addPodfilePostInstall(EXPO_PODFILE);
+    expect(addPodfilePostInstall(once)).toBe(once);
+    expect(once.match(/trustpin_post_install\(/g)).toHaveLength(1);
+  });
+
+  it('fails loudly when the Podfile has no post_install block', () => {
+    expect(() => addPodfilePostInstall("target 'App' do\nend\n")).toThrow(TrustPinPluginError);
+  });
+});
+
 describe('iOS AppDelegate injection', () => {
   it('starts pinning as the first statement of didFinishLaunchingWithOptions', () => {
     const patched = addIosStartCall(APP_DELEGATE);
@@ -246,8 +291,8 @@ describe('Android toolchain pins', () => {
     const patched = patchProjectBuildGradle(PROJECT_BUILD_GRADLE);
     // ext alone has no effect: React Native's included Gradle build pins the
     // Kotlin plugin version for the whole project.
-    expect(patched).toContain('kotlinVersion = "2.3.0"');
-    expect(patched).toContain('classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.0")');
+    expect(patched).toContain('kotlinVersion = "2.2.0"');
+    expect(patched).toContain('classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")');
   });
 
   it('replaces an existing pinned Kotlin version', () => {
@@ -256,7 +301,7 @@ describe('Android toolchain pins', () => {
       'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.0")',
     );
     const patched = patchProjectBuildGradle(pinned);
-    expect(patched).toContain('kotlin-gradle-plugin:2.3.0');
+    expect(patched).toContain('kotlin-gradle-plugin:2.2.0');
     expect(patched).not.toContain('kotlin-gradle-plugin:2.0.0');
   });
 
@@ -276,13 +321,125 @@ describe('Android toolchain pins', () => {
 
     it('pins the Kotlin plugin on the classpath', () => {
       expect(patchProjectBuildGradle(EXPO_BUILD_GRADLE)).toContain(
-        'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.0")',
+        'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")',
       );
     });
 
     it('is idempotent across prebuilds', () => {
       const once = patchProjectBuildGradle(EXPO_BUILD_GRADLE);
       expect(patchProjectBuildGradle(once)).toBe(once);
+    });
+  });
+});
+
+describe('Kotlin version only ever rises', () => {
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => warn.mockRestore());
+
+  const kotlinWarnings = () =>
+    warn.mock.calls.map(args => String(args[0])).filter(message => /Kotlin/.test(message) && !/minSdk/.test(message));
+
+  /** Bare template with both the ext value and the classpath pinned to `version`. */
+  const bare = (version: string) =>
+    PROJECT_BUILD_GRADLE.replace('kotlinVersion = "2.1.20"', `kotlinVersion = "${version}"`).replace(
+      'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")',
+      `classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:${version}")`,
+    );
+
+  /** Expo template with the classpath pinned to `version`. */
+  const expo = (version: string) =>
+    EXPO_BUILD_GRADLE.replace(
+      'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")',
+      `classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:${version}")`,
+    );
+
+  describe.each([
+    ['bare template', bare],
+    ['Expo template', expo],
+  ])('%s', (_name, template) => {
+    it.each(['2.1.20', '2.2.0-RC', '2.0.0', '1.9.24'])('raises %s to 2.2.0', version => {
+      const patched = patchProjectBuildGradle(template(version));
+      expect(patched).toContain('kotlinVersion = "2.2.0"');
+      expect(patched).toContain('classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")');
+      expect(patched).not.toContain(`:${version}"`);
+      expect(patched).not.toContain(`"${version}"`);
+    });
+
+    it.each(['2.2.0', '2.2.10', '2.3.0', '2.4.20', '2.3.0-Beta1', '3.0.0'])(
+      'leaves %s unchanged',
+      version => {
+        const patched = patchProjectBuildGradle(template(version));
+        expect(patched).toContain(`kotlinVersion = "${version}"`);
+        expect(patched).toContain(`classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:${version}")`);
+        if (version !== '2.2.0') {
+          expect(patched).not.toContain('"2.2.0"');
+          expect(patched).not.toContain(':2.2.0"');
+        }
+        expect(kotlinWarnings()).toEqual([]);
+        expect(patchProjectBuildGradle(patched)).toBe(patched);
+      },
+    );
+
+    it('leaves an unparseable version unchanged and warns with the 2.2.0 minimum', () => {
+      const patched = patchProjectBuildGradle(template('$kotlin_version'));
+      expect(patched).toContain('kotlinVersion = "$kotlin_version"');
+      expect(patched).toContain(
+        'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version")',
+      );
+      expect(patched).not.toContain('2.2.0"');
+      const messages = kotlinWarnings();
+      expect(messages.length).toBeGreaterThan(0);
+      for (const message of messages) {
+        expect(message).toContain('$kotlin_version');
+        expect(message).toContain('2.2.0');
+      }
+    });
+  });
+
+  it('sets 2.2.0 when the version is unset (version-less classpath, no ext)', () => {
+    const patched = patchProjectBuildGradle(EXPO_BUILD_GRADLE);
+    expect(patched).toContain('kotlinVersion = "2.2.0"');
+    expect(patched).toContain('classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")');
+  });
+
+  it('raises the bare ext value and classpath independently', () => {
+    const mixed = PROJECT_BUILD_GRADLE.replace('kotlinVersion = "2.1.20"', 'kotlinVersion = "2.3.0"');
+    const patched = patchProjectBuildGradle(mixed);
+    expect(patched).toContain('kotlinVersion = "2.3.0"');
+    // The version-less classpath is unset, so it gets the floor.
+    expect(patched).toContain('classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")');
+  });
+
+  describe('Kotlin declared through expo-build-properties', () => {
+    const withBuildProperties = (kotlinVersion?: unknown) => ({
+      name: 'app',
+      slug: 'app',
+      plugins: [
+        'expo-dev-client',
+        ['expo-build-properties', { android: { kotlinVersion }, ios: {} }],
+      ] as (string | [string, unknown])[],
+    });
+
+    it('reads android.kotlinVersion from the expo-build-properties entry', () => {
+      expect(declaredKotlinVersion(withBuildProperties('2.4.20'))).toBe('2.4.20');
+      expect(declaredKotlinVersion(withBuildProperties(undefined))).toBeUndefined();
+      expect(declaredKotlinVersion({})).toBeUndefined();
+    });
+
+    it.each(['2.3.0', '2.4.20'])('keeps a declared %s instead of pinning 2.2.0 over it', version => {
+      const patched = patchProjectBuildGradle(EXPO_BUILD_GRADLE, version);
+      expect(patched).toContain(`kotlinVersion = "${version}"`);
+      expect(patched).toContain(`classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:${version}")`);
+      expect(patched).not.toContain('2.2.0"');
+    });
+
+    it('raises a declared 2.1.20 to 2.2.0', () => {
+      const patched = patchProjectBuildGradle(EXPO_BUILD_GRADLE, '2.1.20');
+      expect(patched).toContain('kotlinVersion = "2.2.0"');
+      expect(patched).toContain('classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")');
     });
   });
 });

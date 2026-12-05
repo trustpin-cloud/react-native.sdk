@@ -1,6 +1,6 @@
 import Foundation
 
-/// Collects validation/log events from process start and delivers them to the
+/// Collects validation, verification-outcome and log events from process start and delivers them to the
 /// TurboModule's emitters.
 ///
 /// Lifecycle:
@@ -27,11 +27,14 @@ final class TrustPinEventHub: @unchecked Sendable {
 
     private var validationBuffer: [[String: Any]] = []
     private var logBuffer: [[String: Any]] = []
+    private var outcomeBuffer: [[String: Any]] = []
     private var validationFlushed = false
     private var logFlushed = false
+    private var outcomeFlushed = false
 
     private var emitValidation: (([String: Any]) -> Void)?
     private var emitLog: (([String: Any]) -> Void)?
+    private var emitOutcome: (([String: Any]) -> Void)?
 
     private init() {}
 
@@ -57,6 +60,17 @@ final class TrustPinEventHub: @unchecked Sendable {
         }
     }
 
+    /// One verification outcome per verdict; its own stream and buffer.
+    func recordOutcome(_ event: [String: Any]) {
+        queue.async {
+            if self.outcomeFlushed {
+                self.emitOutcome?(event)
+            } else {
+                self.append(&self.outcomeBuffer, event)
+            }
+        }
+    }
+
     // MARK: TurboModule wiring
 
     /// Called when the TurboModule instance is created. Closures must be safe
@@ -64,11 +78,13 @@ final class TrustPinEventHub: @unchecked Sendable {
     /// callback schedules onto the JS runtime itself).
     func attach(
         emitValidation: @escaping ([String: Any]) -> Void,
-        emitLog: @escaping ([String: Any]) -> Void
+        emitLog: @escaping ([String: Any]) -> Void,
+        emitOutcome: @escaping ([String: Any]) -> Void
     ) {
         queue.async {
             self.emitValidation = emitValidation
             self.emitLog = emitLog
+            self.emitOutcome = emitOutcome
         }
     }
 
@@ -94,6 +110,15 @@ final class TrustPinEventHub: @unchecked Sendable {
         }
     }
 
+    func flushOutcome() {
+        queue.async {
+            guard !self.outcomeFlushed else { return }
+            self.outcomeFlushed = true
+            self.outcomeBuffer.forEach { self.emitOutcome?($0) }
+            self.outcomeBuffer.removeAll()
+        }
+    }
+
     private func append(_ buffer: inout [[String: Any]], _ event: [String: Any]) {
         if buffer.count >= Self.capacity {
             buffer.removeFirst()
@@ -109,10 +134,13 @@ final class TrustPinEventHub: @unchecked Sendable {
         queue.sync {
             validationBuffer.removeAll()
             logBuffer.removeAll()
+            outcomeBuffer.removeAll()
             validationFlushed = false
             logFlushed = false
+            outcomeFlushed = false
             emitValidation = nil
             emitLog = nil
+            emitOutcome = nil
         }
     }
 
@@ -132,6 +160,9 @@ enum TrustPinEventKey {
     static let level = "level"
     static let message = "message"
     static let timestampMs = "timestampMs"
+    static let isAccepted = "isAccepted"
+    static let matchedPin = "matchedPin"
+    static let caCoverage = "caCoverage"
 }
 
 func trustPinNowMs() -> Double {

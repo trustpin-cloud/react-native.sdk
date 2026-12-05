@@ -81,8 +81,10 @@ private final class PromiseBox: @unchecked Sendable {
         }
     }
 
-    /// Validates the certificate natively with a shared timeout budget.
-    /// Certificate material stays native.
+    /// One native `validateConnection` call with one end-to-end bound;
+    /// resolves with the outcome. A nil or non-positive timeout uses the SDK's
+    /// default (30 s); the SDK clamps other values to 10-120 s. Certificate
+    /// material stays native.
     @objc public static func validateConnection(
         _ host: String,
         port: Int,
@@ -92,19 +94,17 @@ private final class PromiseBox: @unchecked Sendable {
     ) {
         let timeoutMsValue = timeoutMs?.doubleValue
         run(defaultCode: TrustPinErrorCode.validateConnectionError, resolve: resolve, reject: reject) {
-            let trustPin = TrustPin.default
+            let outcome: TrustPinVerificationOutcome
             if let timeoutMsValue, timeoutMsValue > 0 {
-                let timeout = timeoutMsValue / 1000.0
-                let start = Date()
-                let pem = try await trustPin.fetchCertificate(host: host, port: port, timeout: timeout)
-                let remaining = timeout - Date().timeIntervalSince(start)
-                guard remaining > 0 else { throw TrustPinErrors.timeout }
-                try await trustPin.verify(domain: host, certificate: pem, timeout: remaining)
+                outcome = try await TrustPin.default.validateConnection(
+                    host: host,
+                    port: port,
+                    timeout: timeoutMsValue / 1000.0
+                )
             } else {
-                let pem = try await trustPin.fetchCertificate(host: host, port: port)
-                try await trustPin.verify(domain: host, certificate: pem)
+                outcome = try await TrustPin.default.validateConnection(host: host, port: port)
             }
-            return nil
+            return outcome.wire as NSDictionary
         }
     }
 
@@ -128,16 +128,22 @@ private final class PromiseBox: @unchecked Sendable {
         TrustPinEventHub.shared.flushLog()
     }
 
+    @objc public static func flushEarlyOutcomeEvents() {
+        TrustPinEventHub.shared.flushOutcome()
+    }
+
     /// Wires the TurboModule's codegen emitters into the event hub. Called
     /// once from the adapter's init; the blocks must tolerate any calling
     /// thread (the codegen callback schedules onto the JS runtime).
     @objc public static func attachEmitters(
         validation: @escaping (NSDictionary) -> Void,
-        log: @escaping (NSDictionary) -> Void
+        log: @escaping (NSDictionary) -> Void,
+        outcome: @escaping (NSDictionary) -> Void
     ) {
         TrustPinEventHub.shared.attach(
             emitValidation: { validation($0 as NSDictionary) },
-            emitLog: { log($0 as NSDictionary) }
+            emitLog: { log($0 as NSDictionary) },
+            emitOutcome: { outcome($0 as NSDictionary) }
         )
     }
 }
