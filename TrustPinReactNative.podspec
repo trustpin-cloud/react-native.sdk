@@ -31,8 +31,44 @@ Pod::Spec.new do |s|
   ]
   s.pod_target_xcconfig = { "DEFINES_MODULE" => "YES" }
 
-  # Native SDK, locked to the 8.0.x line.
-  s.dependency "TrustPinKit", "~> 8.0.0"
+  # Native SDK, locked to the 8.0.x line. TrustPinKit ships as a Swift package
+  # (swift.sdk), not a pod: React Native's spm_dependency helper adds the
+  # package to the Pods project at `pod install`. @trustpin/react-native-attest
+  # names the same package URL and requirement; the helper adds the package
+  # once, with the requirement of whichever podspec it sees first.
+  unless defined?(spm_dependency)
+    raise Pod::Informative, "#{s.name} needs React Native's spm_dependency " \
+      "helper (react-native >= 0.85): run `pod install` from a React Native app " \
+      "whose Podfile requires react_native_pods.rb."
+  end
+  spm_dependency(s,
+    url: "https://github.com/trustpin-cloud/swift.sdk",
+    requirement: { kind: "upToNextMinorVersion", minimumVersion: "8.0.0" },
+    products: ["TrustPinKit"]
+  )
+
+  # A static pod target links the package's dynamic frameworks but cannot
+  # embed them in the app. trustpin_post_install(installer), defined by
+  # scripts/trustpin_pods.rb and called from the app's Podfile post_install,
+  # adds them to the app target. Loading it here makes the function available
+  # to the Podfile without a `require`.
+  require File.join(__dir__, "scripts", "trustpin_pods.rb")
+
+  # Without that call the app would build and then crash at launch
+  # ("Library not loaded: @rpath/TrustPinKit.framework"). The helper sets
+  # TRUSTPIN_APP_EMBEDS_SWIFT_SDK on this pod target; its absence fails the
+  # build here instead, with the fix in the message.
+  s.script_phase = {
+    :name => "[TrustPin] Check that the app embeds TrustPinKit",
+    :execution_position => :before_compile,
+    :always_out_of_date => "1",
+    :script => <<~'SH'
+      if [ "${TRUSTPIN_APP_EMBEDS_SWIFT_SDK:-}" != "YES" ]; then
+        echo "error: TrustPin: TrustPinKit is not embedded in the app. Add trustpin_post_install(installer) to the post_install block of ios/Podfile, then run pod install. Without it the app fails at launch with \"Library not loaded: @rpath/TrustPinKit.framework\"."
+        exit 1
+      fi
+    SH
+  }
 
   # React Native core + New Architecture (TurboModule codegen) dependencies.
   install_modules_dependencies(s)

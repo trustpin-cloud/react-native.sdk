@@ -143,7 +143,11 @@ override fun onCreate() {
 }
 ```
 
-Then `cd ios && pod install`, and rebuild. Setup makes no verifier call: it
+Then `cd ios && pod install`, and rebuild. The Podfile's
+`trustpin_post_install(installer)` line from the
+[`@trustpin/react-native` setup](https://github.com/trustpin-cloud/react-native.sdk#3-ios--embed-the-native-sdk)
+also embeds TrustPinAttestKit once this package is installed; there is no
+second line to add. Setup makes no verifier call: it
 validates the configuration and loads a device key from an earlier launch. A
 failure never crashes the app; it shows in the log and the state, and requests
 go out without the header.

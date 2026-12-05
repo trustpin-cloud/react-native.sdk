@@ -23,18 +23,10 @@ target 'TrustPinExample' do
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 
-  # Local, unpublished native SDK builds for development (see CONTRIBUTING.md).
-  # Inert unless TRUSTPIN_SWIFT_LOCAL names a directory holding the TrustPinKit
-  # and TrustPinAttestKit podspecs and xcframeworks. A Podfile.lock written
-  # with it set is never committed.
-  if ENV['TRUSTPIN_SWIFT_LOCAL']
-    pod 'TrustPinKit', :path => ENV['TRUSTPIN_SWIFT_LOCAL']
-    pod 'TrustPinAttestKit', :path => ENV['TRUSTPIN_SWIFT_LOCAL']
-  end
-
   # App-hosted XCTest bundle for the native Swift logic (ios/Tests/**). Inherits
-  # the host's search paths so `import TrustPinKit` compiles; symbols resolve
-  # from the host app at runtime. Created by scripts/gen-ios-test-target.rb.
+  # the host's search paths so `import TrustPinKit` compiles (Xcode places the
+  # swift.sdk framework in the TrustPinReactNative pod's build directory);
+  # symbols resolve from the host app at runtime. Created by scripts/gen-ios-test-target.rb.
   target 'TrustPinExampleTests' do
     inherit! :search_paths
   end
@@ -46,5 +38,8 @@ target 'TrustPinExample' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+    # Links and embeds TrustPinKit (and TrustPinAttestKit) from the swift.sdk
+    # Swift package in the app target. Defined by @trustpin/react-native.
+    trustpin_post_install(installer)
   end
 end

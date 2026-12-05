@@ -4,7 +4,7 @@ import {
   declaredKotlinVersion,
   patchProjectBuildGradle,
 } from '../android';
-import { addStartCall as addIosStartCall, buildPlist } from '../ios';
+import { addPodfilePostInstall, addStartCall as addIosStartCall, buildPlist } from '../ios';
 import { resolveProps, TrustPinPluginError } from '../types';
 
 const CREDENTIALS = {
@@ -167,6 +167,46 @@ describe('generated config files', () => {
       public_key: 'BASE64KEY==',
       configuration_url: 'https://cdn.example.com',
     });
+  });
+});
+
+// The post_install block of the Podfile Expo SDK 57 prebuild generates.
+const EXPO_PODFILE = `target 'TrustPinExpoExample' do
+  use_expo_modules!
+
+  post_install do |installer|
+    react_native_post_install(
+      installer,
+      config[:reactNativePath],
+      :mac_catalyst_enabled => false,
+      :ccache_enabled => ccache_enabled?(podfile_properties),
+    )
+  end
+end
+`;
+
+describe('iOS Podfile post_install', () => {
+  it('calls trustpin_post_install inside post_install', () => {
+    const patched = addPodfilePostInstall(EXPO_PODFILE);
+    const block = patched.slice(patched.indexOf('post_install do |installer|'));
+    expect(block).toMatch(/^post_install do \|installer\|\n[\s\S]*^ {4}trustpin_post_install\(installer\)\n/m);
+    expect(block.indexOf('trustpin_post_install(installer)')).toBeLessThan(block.indexOf('  end'));
+    expect(patched).toContain('react_native_post_install(');
+  });
+
+  it('uses the block parameter name', () => {
+    const patched = addPodfilePostInstall(EXPO_PODFILE.replace('|installer|', '|i|'));
+    expect(patched).toContain('trustpin_post_install(i)');
+  });
+
+  it('is idempotent across prebuilds', () => {
+    const once = addPodfilePostInstall(EXPO_PODFILE);
+    expect(addPodfilePostInstall(once)).toBe(once);
+    expect(once.match(/trustpin_post_install\(/g)).toHaveLength(1);
+  });
+
+  it('fails loudly when the Podfile has no post_install block', () => {
+    expect(() => addPodfilePostInstall("target 'App' do\nend\n")).toThrow(TrustPinPluginError);
   });
 });
 

@@ -36,8 +36,9 @@ PKG_LINE=${PKG_VERSION%%-*}                      # drop any -dev / -rc.N suffix
 PKG_MINOR=${PKG_LINE%.*}                         # 8.0.0 -> 8.0
 
 # A release candidate (X.Y.Z-rc.N, the npm spelling) pins the native release
-# candidate exactly, in the Maven and CocoaPods spelling X.Y.Z.rc.N: each
-# package manager orders pre-releases differently, so a range would not
+# candidate exactly: Maven spells it X.Y.Z.rc.N; Swift Package Manager only
+# accepts SemVer tags, so swift.sdk is pinned with exactVersion X.Y.Z-rc.N.
+# Each package manager orders pre-releases differently, so a range would not
 # reliably select the candidate.
 NATIVE_RC=""
 case "$PKG_VERSION" in
@@ -51,15 +52,38 @@ case "$PKG_VERSION" in
     ;;
 esac
 
-POD_DEP_LINE=$(extract TrustPinReactNative.podspec 's/.*s\.dependency "TrustPinKit", "([^"]+)".*/\1/p')
-# The resolved version (PODS section), not a requirement such as "(= 8.0.0)".
-PODFILE_LOCK=$(extract example/ios/Podfile.lock 's/.*- TrustPinKit \(([0-9][^)]*)\).*/\1/p')
+# iOS: both podspecs take the native SDK from the swift.sdk Swift package
+# through React Native's spm_dependency helper. The helper adds one package
+# reference per URL, with the requirement of the first podspec it evaluates,
+# so both podspecs must name the same URL and the same requirement.
+SPM_URL="https://github.com/trustpin-cloud/swift.sdk"
+spm_requirement() {
+  # spm_requirement <podspec|helper> — the requirement hash, normalised to "kind version"
+  sed -n -E 's/.*(requirement:|REQUIREMENT =) *\{ *kind: *"([A-Za-z]+)", *(minimumVersion|version): *"([^"]+)" *\}.*/\2 \4/p' "$1" | head -1
+}
+SPM_REQ=$(spm_requirement TrustPinReactNative.podspec)
+SPM_REQ_ATTEST=$(spm_requirement attest/TrustPinReactNativeAttest.podspec)
+# The Podfile helper adds the same package to the app target, and the
+# Package.swift manifests (React Native's SwiftPM mode) declare it themselves.
+SPM_REQ_HELPER=$(spm_requirement scripts/trustpin_pods.rb)
+swift_requirement() {
+  # swift_requirement <Package.swift> — the swift.sdk requirement as "kind version"
+  sed -n -E \
+    -e "s|.*\.package\(url: \"${SPM_URL}\", \.upToNextMinor\(from: \"([^\"]+)\"\)\).*|upToNextMinorVersion \1|p" \
+    -e "s|.*\.package\(url: \"${SPM_URL}\", exact: \"([^\"]+)\"\).*|exactVersion \1|p" \
+    "$1" | head -1
+}
+SPM_REQ_PACKAGE=$(swift_requirement Package.swift)
+SPM_REQ_PACKAGE_ATTEST=$(swift_requirement attest/Package.swift)
 
 echo "native SDK line"
 echo "  package.json          ${PKG_VERSION} (line ${PKG_MINOR}${NATIVE_RC:+, release candidate ${NATIVE_RC}})"
-echo "  podspec dependency    ${POD_DEP_LINE:-<none>}"
+echo "  podspec swift.sdk     ${SPM_REQ:-<none>}"
+echo "  attest podspec        ${SPM_REQ_ATTEST:-<none>}"
+echo "  Podfile helper        ${SPM_REQ_HELPER:-<none>}"
+echo "  Package.swift         ${SPM_REQ_PACKAGE:-<none>}"
+echo "  attest Package.swift  ${SPM_REQ_PACKAGE_ATTEST:-<none>}"
 echo "  gradle strictly       $(grep -oE 'strictly\("[^"]+"\)' android/build.gradle | head -1)"
-echo "  example Podfile.lock  ${PODFILE_LOCK:-<none>}"
 
 ATTEST_VERSION=$(node -p "require('./attest/package.json').version")
 ATTEST_PEER=$(node -p "require('./attest/package.json').peerDependencies['@trustpin/react-native']")
@@ -71,6 +95,29 @@ grep -q 's\.version *= *package\["version"\]' TrustPinReactNative.podspec ||
 grep -q 's\.version *= *package\["version"\]' attest/TrustPinReactNativeAttest.podspec ||
   fail "attest podspec no longer derives s.version from attest/package.json"
 
+# TrustPin is not on CocoaPods trunk from 8.0.0 on: no podspec may declare it
+# as a pod, and both must name the swift.sdk package and its products.
+for spec in TrustPinReactNative.podspec attest/TrustPinReactNativeAttest.podspec; do
+  ! grep -qE 's\.dependency +"TrustPin' "$spec" ||
+    fail "${spec} declares a TrustPin pod; the native SDK comes from swift.sdk (spm_dependency)"
+  grep -qF "url: \"${SPM_URL}\"" "$spec" ||
+    fail "${spec}: no spm_dependency on ${SPM_URL}"
+done
+grep -qE 'products: *\["TrustPinKit"\]' TrustPinReactNative.podspec ||
+  fail "podspec should use the swift.sdk product TrustPinKit"
+grep -qE 'products: *\["TrustPinAttestKit", *"TrustPinKit"\]' attest/TrustPinReactNativeAttest.podspec ||
+  fail "attest podspec should use the swift.sdk products TrustPinAttestKit and TrustPinKit"
+[ "$SPM_REQ_ATTEST" = "$SPM_REQ" ] ||
+  fail "attest podspec requires swift.sdk '${SPM_REQ_ATTEST}', podspec '${SPM_REQ}': both must match"
+grep -qF "SWIFT_SDK_URL = \"${SPM_URL}\"" scripts/trustpin_pods.rb ||
+  fail "scripts/trustpin_pods.rb: SWIFT_SDK_URL is not ${SPM_URL}"
+[ "$SPM_REQ_HELPER" = "$SPM_REQ" ] ||
+  fail "scripts/trustpin_pods.rb requires swift.sdk '${SPM_REQ_HELPER}', podspec '${SPM_REQ}': both must match"
+[ "$SPM_REQ_PACKAGE" = "$SPM_REQ" ] ||
+  fail "Package.swift requires swift.sdk '${SPM_REQ_PACKAGE}', podspec '${SPM_REQ}': both must match"
+[ "$SPM_REQ_PACKAGE_ATTEST" = "$SPM_REQ" ] ||
+  fail "attest/Package.swift requires swift.sdk '${SPM_REQ_PACKAGE_ATTEST}', podspec '${SPM_REQ}': both must match"
+
 # Every native dependency of both packages sits on the same line: the
 # attestation module registers itself on the pinning SDK's default instance,
 # so the two packages must resolve one native SDK.
@@ -79,34 +126,27 @@ grep -q 's\.version *= *package\["version"\]' attest/TrustPinReactNativeAttest.p
 
 if [ -n "$NATIVE_RC" ]; then
   # ------------------------------------------------ release candidate: exact
-  [ "$POD_DEP_LINE" = "= ${NATIVE_RC}" ] ||
-    fail "podspec should depend on TrustPinKit '= ${NATIVE_RC}', not '${POD_DEP_LINE}'"
-  for pod in TrustPinAttestKit TrustPinKit; do
-    grep -q "s\.dependency \"${pod}\", \"= ${NATIVE_RC}\"" attest/TrustPinReactNativeAttest.podspec ||
-      fail "attest podspec should depend on ${pod} '= ${NATIVE_RC}'"
-  done
+  [ "$SPM_REQ" = "exactVersion ${PKG_VERSION}" ] ||
+    fail "podspec should require swift.sdk { kind: \"exactVersion\", version: \"${PKG_VERSION}\" }, not '${SPM_REQ}'"
   expected_range="strictly(\"${NATIVE_RC}\")"
   [ "$ATTEST_PEER" = "$PKG_VERSION" ] ||
     fail "attest peer dependency on @trustpin/react-native is ${ATTEST_PEER}, expected exactly ${PKG_VERSION}"
-  if [ -n "$PODFILE_LOCK" ]; then
-    [ "$PODFILE_LOCK" = "$NATIVE_RC" ] ||
-      fail "example/ios/Podfile.lock pins TrustPinKit ${PODFILE_LOCK}, expected ${NATIVE_RC}; run pod update"
-  fi
 else
   # ------------------------------------------------ release: the minor line
-  POD_DEP=$(printf '%s' "$POD_DEP_LINE" | sed -n -E 's/^~> ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')
+  SPM_MIN=$(printf '%s' "$SPM_REQ" | sed -n -E 's/^upToNextMinorVersion ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')
   GRADLE_LOWER=$(extract android/build.gradle 's/.*strictly\("\[([0-9]+\.[0-9]+\.[0-9]+), *([0-9]+\.[0-9]+\.[0-9]+)\)"\).*/\1/p')
   GRADLE_UPPER=$(extract android/build.gradle 's/.*strictly\("\[([0-9]+\.[0-9]+\.[0-9]+), *([0-9]+\.[0-9]+\.[0-9]+)\)"\).*/\2/p')
 
-  [ -n "$POD_DEP" ] || fail "podspec: no 'TrustPinKit, \"~> X.Y.Z\"' dependency found"
+  [ -n "$SPM_MIN" ] ||
+    fail "podspec: no swift.sdk requirement { kind: \"upToNextMinorVersion\", minimumVersion: \"X.Y.Z\" } found"
   [ -n "$GRADLE_LOWER" ] || fail "android/build.gradle: no strictly(\"[X.Y.Z, X.Y.Z)\") range found"
 
-  if [ -n "$POD_DEP" ]; then
-    [ "${POD_DEP%.*}" = "$PKG_MINOR" ] ||
-      fail "podspec depends on TrustPinKit ${POD_DEP}, but package.json is on the ${PKG_MINOR} line"
+  if [ -n "$SPM_MIN" ]; then
+    [ "${SPM_MIN%.*}" = "$PKG_MINOR" ] ||
+      fail "podspec requires swift.sdk ${SPM_MIN}, but package.json is on the ${PKG_MINOR} line"
     # A patch other than .0 would silently narrow the range below the whole minor.
-    [ "${POD_DEP##*.}" = "0" ] ||
-      fail "podspec should depend on '~> ${POD_DEP%.*}.0', not '~> ${POD_DEP}'"
+    [ "${SPM_MIN##*.}" = "0" ] ||
+      fail "podspec should require swift.sdk from ${SPM_MIN%.*}.0, not ${SPM_MIN}"
   fi
 
   if [ -n "$GRADLE_LOWER" ]; then
@@ -117,17 +157,8 @@ else
       fail "gradle range ends at ${GRADLE_UPPER}, expected ${expected_upper} (the next minor)"
   fi
 
-  if [ -n "$PODFILE_LOCK" ]; then
-    [ "${PODFILE_LOCK%.*}" = "$PKG_MINOR" ] ||
-      fail "example/ios/Podfile.lock pins TrustPinKit ${PODFILE_LOCK}; run pod update after bumping the line"
-  fi
-
   [ "$ATTEST_PEER" = "~${PKG_MINOR}.0" ] ||
     fail "attest peer dependency on @trustpin/react-native is ${ATTEST_PEER}, expected ~${PKG_MINOR}.0"
-  for pod in TrustPinAttestKit TrustPinKit; do
-    grep -q "s\.dependency \"${pod}\", \"~> ${PKG_MINOR}\.0\"" attest/TrustPinReactNativeAttest.podspec ||
-      fail "attest podspec should depend on ${pod} '~> ${PKG_MINOR}.0'"
-  done
   # The Android floor may sit on a patch above .0 (a native fix this package
   # requires); every range in both packages must still be that same one.
   expected_range="strictly(\"[${GRADLE_LOWER:-${PKG_MINOR}.0}, ${PKG_MINOR%.*}.$(( ${PKG_MINOR#*.} + 1 )).0)\")"

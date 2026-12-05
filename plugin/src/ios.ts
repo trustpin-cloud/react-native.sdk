@@ -3,6 +3,7 @@ import {
   IOSConfig,
   withAppDelegate,
   withDangerousMod,
+  withPodfile,
   withXcodeProject,
 } from '@expo/config-plugins';
 import * as fs from 'fs';
@@ -195,8 +196,41 @@ const withInitCall: ConfigPlugin<TrustPinPluginProps> = (config, props) =>
     return modConfig;
   });
 
+/**
+ * Calls the package's Podfile helper from the generated Podfile's
+ * `post_install`. TrustPinKit (and TrustPinAttestKit) come from the swift.sdk
+ * Swift package; the helper links and embeds them in the app target, without
+ * which the app fails at launch. `trustpin_post_install` is defined by
+ * TrustPinReactNative.podspec, so no `require` is needed. Idempotent.
+ */
+export function addPodfilePostInstall(contents: string): string {
+  if (/^\s*trustpin_post_install\(/m.test(contents)) {
+    return contents;
+  }
+  const postInstall = /^([ \t]*)post_install do \|(\w+)\|[ \t]*\n/m;
+  const match = postInstall.exec(contents);
+  if (!match) {
+    throw new TrustPinPluginError(
+      'could not find a post_install block in ios/Podfile. ' +
+        'Add "post_install do |installer| trustpin_post_install(installer) end" manually.',
+    );
+  }
+  const [line, indent, installer] = match;
+  const call =
+    `${indent}  # Links and embeds TrustPinKit from the swift.sdk Swift package (@trustpin/react-native).\n` +
+    `${indent}  trustpin_post_install(${installer})\n`;
+  return contents.replace(line, line + call);
+}
+
+const withPodfilePostInstall: ConfigPlugin = config =>
+  withPodfile(config, modConfig => {
+    modConfig.modResults.contents = addPodfilePostInstall(modConfig.modResults.contents);
+    return modConfig;
+  });
+
 export const withTrustPinIos: ConfigPlugin<TrustPinPluginProps> = (config, props) => {
   let next = withTrustPinPlist(config, props);
+  next = withPodfilePostInstall(next);
   next = withPlistInBundle(next);
   next = withEmbeddedSeed(next, props);
   next = withEmbeddedSeedInBundle(next, props);

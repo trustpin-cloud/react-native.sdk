@@ -12,6 +12,8 @@
     "android",
     "ios",
     "TrustPinReactNative.podspec",
+    "Package.swift",
+    "scripts/trustpin_pods.rb",
     "LICENSE",
     "README.md",
     "app.plugin.js",
@@ -24,6 +26,9 @@
     "!android/src/test",
     "!plugin/build/__tests__"
   ],
+  "swiftpmConfig": {
+    "name": "TrustPinReactNative"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && tsc -p plugin/tsconfig.json && tsc -p attest/tsconfig.build.json && tsc -p attest/plugin/tsconfig.json",
     "typecheck": "tsc --noEmit && tsc -p plugin/tsconfig.json --noEmit && tsc -p attest/tsconfig.json --noEmit && tsc -p attest/plugin/tsconfig.json --noEmit",

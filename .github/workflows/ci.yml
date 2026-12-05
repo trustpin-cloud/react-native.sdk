@@ -105,6 +105,9 @@ jobs:
       # supplies React Native's pods and autolinking.
       - run: npm ci
         working-directory: example
+      # React Native's pods only: the podspecs add TrustPinKit as the swift.sdk
+      # Swift package (resolved by xcodebuild), and the Podfile's
+      # trustpin_post_install embeds it in the app.
       - name: Install pods
         working-directory: example/ios
         run: pod install
@@ -125,6 +128,21 @@ jobs:
             -only-testing:TrustPinExampleTests \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO
+      # Compiling is not enough: an app whose TrustPin frameworks are linked but
+      # not embedded (a Podfile without trustpin_post_install) builds, then is
+      # killed by dyld at launch. A Release build carries the JavaScript bundle.
+      - name: Build the example app (Release, simulator)
+        working-directory: example/ios
+        run: |
+          xcodebuild build \
+            -workspace TrustPinExample.xcworkspace \
+            -scheme TrustPinExample \
+            -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/launch-check \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Launch check
+        run: ./scripts/ios-launch-check.sh example/ios/build/launch-check/Build/Products/Release-iphonesimulator/TrustPinExample.app
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:

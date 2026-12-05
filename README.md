@@ -57,6 +57,20 @@ support will follow once react-native-macos reaches the RN 0.85 line.
 8.0.0 requires the TrustPin native SDKs 8.0.x. Going back from 8.0.0 to a 7.x
 release of this package is not supported.
 
+**Build changes**
+
+- iOS: the native SDK comes from the
+  [swift.sdk](https://github.com/trustpin-cloud/swift.sdk) Swift package,
+  which the package's podspec adds at `pod install`. CocoaPods trunk no longer
+  carries TrustPin. Remove any `pod 'TrustPinKit'` or `pod 'TrustPinAttestKit'`
+  line from your Podfile.
+- iOS, bare React Native: add `trustpin_post_install(installer)` to the
+  Podfile's `post_install` block (see [step 3](#3-ios--embed-the-native-sdk)),
+  then run `pod install`. Without it the build stops with an error naming
+  the missing line. Expo apps get the line from the config plugin at
+  `npx expo prebuild`; apps on React Native's Swift Package Manager mode need
+  nothing extra.
+
 **Code changes**
 
 - `validateConnection` resolves with the verification outcome (see
@@ -117,7 +131,18 @@ npm install @trustpin/react-native
 yarn add @trustpin/react-native
 ```
 
-Then follow the setup for your project type below. Get your credentials by
+Then follow the setup for your project type below.
+
+On iOS the native SDK comes from the
+[swift.sdk](https://github.com/trustpin-cloud/swift.sdk) Swift package, which
+Xcode downloads from GitHub on the first build:
+
+- **CocoaPods** (React Native's default, Expo included): the podspec adds the
+  package at `pod install`. Bare apps add one line to the Podfile (setup step 3
+  below); the Expo config plugin adds it for you.
+- **React Native's Swift Package Manager mode** (React Native 0.88 and later,
+  `npx react-native spm add`): both packages ship a `Package.swift`, which
+  React Native's autolinking picks up. Nothing extra to do. Get your credentials by
 creating a project in the [TrustPin Cloud Console](https://app.trustpin.cloud):
 an **Organization ID**, a **Project ID**, and a base64 **Public Key**.
 
@@ -148,7 +173,7 @@ npx expo run:ios      # or: npx expo run:android
 ```
 
 The plugin writes the native config files, wires the native init call on both
-platforms, and raises the Android toolchain to the SDK's minimums (Kotlin
+platforms, adds the Podfile call that embeds the iOS native SDK, and raises the Android toolchain to the SDK's minimums (Kotlin
 2.2.0, minSdk 25). It never lowers them: an app already on a newer Kotlin
 (set in `android/build.gradle` or through `expo-build-properties`) or a higher
 minSdk keeps its own. Expo Go cannot run pinning — it is native code — so use
@@ -178,8 +203,8 @@ is missing.
 
 ## Setup — bare React Native
 
-Bare apps ship the native config files and add one native init call per
-platform.
+Bare apps ship the native config files, add one native init call per
+platform, and one line to the iOS Podfile.
 
 ### 1. Ship the configuration files
 
@@ -255,7 +280,29 @@ override fun onCreate() {
 }
 ```
 
-### 3. Android — align the Kotlin toolchain
+### 3. iOS — embed the native SDK
+
+Call `trustpin_post_install` at the end of the `post_install` block in
+`ios/Podfile`:
+
+```ruby
+post_install do |installer|
+  react_native_post_install(
+    installer,
+    config[:reactNativePath],
+    :mac_catalyst_enabled => false,
+  )
+  trustpin_post_install(installer)
+end
+```
+
+The function comes with `@trustpin/react-native` (no `require` needed). It
+links and embeds TrustPinKit, and TrustPinAttestKit when
+`@trustpin/react-native-attest` is installed, in the app target; running
+`pod install` again changes nothing. Without it the build stops with an error
+naming this line, instead of an app that fails at launch.
+
+### 4. Android — align the Kotlin toolchain
 
 The native runtime requires an Android Kotlin toolchain version compatible with
 its shipped metadata. In your Android Gradle setup, align the Kotlin plugin

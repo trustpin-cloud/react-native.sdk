@@ -7,9 +7,11 @@
 #
 # The bundle compiles the library's pure-logic sources directly (no @testable
 # import, no pod-module testability needed) alongside the ported test files in
-# `ios/Tests/`. TrustPinKit is resolved through the host app, which already
-# links it; the nested Podfile target (see example/ios/Podfile) supplies the
-# framework search paths so `import TrustPinKit` compiles.
+# `ios/Tests/`. TrustPinKit comes from the swift.sdk Swift package and is
+# resolved through the host app, which already links it; the nested Podfile
+# target (see example/ios/Podfile) supplies the framework search paths, which
+# cover the pod build directory Xcode places the package's framework in, so
+# `import TrustPinKit` compiles.
 #
 # Run from anywhere:  ruby scripts/gen-ios-test-target.rb
 # Then:               (cd example/ios && pod install)

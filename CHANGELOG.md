@@ -22,9 +22,18 @@ a 7.x release of this package is not supported.
   JavaScript starts are replayed to the first subscriber.
   `onValidationEvent` is unchanged: a `null` code is still a success.
 - The error code `PLATFORM_TRUST_FAILED` (`TrustPinErrorCodes.PLATFORM_TRUST_FAILED`).
+- iOS: both packages ship a `Package.swift` for React Native's Swift Package
+  Manager mode (React Native 0.88 and later).
 
 ### Changed
 
+- **Breaking:** the native iOS SDK now comes through Swift Package Manager
+  (swift.sdk) via the library's podspec; CocoaPods trunk no longer carries
+  TrustPin.
+- **Breaking:** bare React Native apps call `trustpin_post_install(installer)`
+  in the `post_install` block of `ios/Podfile`, which embeds TrustPinKit (and
+  TrustPinAttestKit) in the app; without it the iOS build fails with an error
+  naming the line. The Expo config plugin adds the call at prebuild.
 - **Breaking:** a server that the system does not trust, or whose certificate
   is not valid for the host, is refused in every mode, `permissive` included,
   and is reported as `PLATFORM_TRUST_FAILED` by `validateConnection` and in
@@ -60,7 +69,8 @@ a 7.x release of this package is not supported.
 - **Breaking:** iPhone and iPad apps that run on a Mac with Apple silicon must
   be signed with the application identifier entitlement of their own App ID;
   without it, setup fails there with `CONFIG_INTEGRITY_FAILED`.
-- Native dependencies: TrustPinKit `~> 8.0.0`; `cloud.trustpin:kotlin-sdk` and
+- Native dependencies: the swift.sdk Swift package (TrustPinKit,
+  TrustPinAttestKit) up to the next minor from 8.0.0; `cloud.trustpin:kotlin-sdk` and
   `cloud.trustpin:trustpin-okhttp` `strictly("[8.0.0, 8.1.0)")`.
 
 ### Documentation

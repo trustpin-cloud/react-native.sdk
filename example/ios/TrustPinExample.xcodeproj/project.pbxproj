@@ -11,10 +11,12 @@
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		34C11D2C4C9040EDF2FA2C0B /* TrustPinEventHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09E0F164C9C136DAE4712B85 /* TrustPinEventHub.swift */; };
 		5C5B7625A5535EE590AD117C /* TrustPinOutcomeWireTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04B90D60E53EFDD7DCD9AFE5 /* TrustPinOutcomeWireTests.swift */; };
+		731F123C1D48E5E5BDEFBFDE /* TrustPinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 278E7799AE9CB5629BA9BE94 /* TrustPinKit */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		77C215CBF0B400BDE3F649FA /* TrustPinErrorMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709C5038FC9CAB66540D68E8 /* TrustPinErrorMapping.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		9229522B368710BDEB443B90 /* libPods-TrustPinExampleTests.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2549CF7CDC9E8965CFCE74EB /* libPods-TrustPinExampleTests.a */; };
+		9634230DAF53F1B183180D72 /* TrustPinAttestKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2F3522FFDAAF676F08A24062 /* TrustPinAttestKit */; };
 		997F1CA6F5E491BE4C44321F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 		ABF5051C89E99471550288AE /* TrustPinLogLevelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0568CA97E082F96B64D30BD /* TrustPinLogLevelTests.swift */; };
 		B27D5F908632A8003D526AAE /* TrustPinEventHubTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83ACE5CAE65585F283CBFF61 /* TrustPinEventHubTests.swift */; };
@@ -65,6 +67,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				0C80B921A6F3F58F76C31292 /* libPods-TrustPinExample.a in Frameworks */,
+				731F123C1D48E5E5BDEFBFDE /* TrustPinKit in Frameworks */,
+				9634230DAF53F1B183180D72 /* TrustPinAttestKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -188,6 +192,10 @@
 			dependencies = (
 			);
 			name = TrustPinExample;
+			packageProductDependencies = (
+				278E7799AE9CB5629BA9BE94 /* TrustPinKit */,
+				2F3522FFDAAF676F08A24062 /* TrustPinAttestKit */,
+			);
 			productName = TrustPinExample;
 			productReference = 13B07F961A680F5B00A75B9A /* TrustPinExample.app */;
 			productType = "com.apple.product-type.application";
@@ -233,6 +241,9 @@
 				Base,
 			);
 			mainGroup = 83CBB9F61A601CBA00E9B192;
+			packageReferences = (
+				8BC754CFB072A85E06D91B5A /* XCRemoteSwiftPackageReference "swift.sdk" */,
+			);
 			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -681,6 +692,30 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		8BC754CFB072A85E06D91B5A /* XCRemoteSwiftPackageReference "swift.sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/trustpin-cloud/swift.sdk";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 8.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		278E7799AE9CB5629BA9BE94 /* TrustPinKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8BC754CFB072A85E06D91B5A /* XCRemoteSwiftPackageReference "swift.sdk" */;
+			productName = TrustPinKit;
+		};
+		2F3522FFDAAF676F08A24062 /* TrustPinAttestKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8BC754CFB072A85E06D91B5A /* XCRemoteSwiftPackageReference "swift.sdk" */;
+			productName = TrustPinAttestKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 83CBB9F71A601CBA00E9B192 /* Project object */;
 }

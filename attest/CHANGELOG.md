@@ -11,12 +11,22 @@ Requires the native attestation modules 8.0.x and `@trustpin/react-native`
 8.0.x, released together. Going back from 8.0.0 to a 7.x release of this
 package is not supported.
 
+### Added
+
+- iOS: a `Package.swift` for React Native's Swift Package Manager mode
+  (React Native 0.88 and later).
+
 ### Changed
 
+- **Breaking:** the native iOS SDK now comes through Swift Package Manager
+  (swift.sdk) via the library's podspec; CocoaPods trunk no longer carries
+  TrustPin. The `trustpin_post_install(installer)` Podfile line from
+  `@trustpin/react-native` 8.0.0 embeds TrustPinAttestKit too.
 - **Breaking:** attested hosts are written in ASCII form: an internationalized
   name in its `xn--` form, in `TrustPin-Info.plist`, `trustpin.json` and the
   config plugin.
-- Native dependencies: TrustPinAttestKit and TrustPinKit `~> 8.0.0`;
+- Native dependencies: the swift.sdk Swift package (TrustPinAttestKit,
+  TrustPinKit) up to the next minor from 8.0.0;
   `cloud.trustpin:kotlin-attest` and `cloud.trustpin:kotlin-sdk`
   `strictly("[8.0.0, 8.1.0)")`. The peer dependency on `@trustpin/react-native`
   is `~8.0.0`.

@@ -75,6 +75,8 @@ require "android/src/main/AndroidManifest.xml"
 require "plugin/build/index.js"
 if [ "$PACKAGE_DIR" = "attest" ]; then
   require "TrustPinReactNativeAttest.podspec"
+  # React Native's SwiftPM mode (0.88+) builds the package from this manifest.
+  require "Package.swift"
   # Codegen reads the spec source from the installed package at build time.
   require "src/NativeTrustPinReactNativeAttest.ts"
   require "android/src/main/kotlin/cloud/trustpin/reactnative/attest/TrustPinReactNativeAttestModule.kt"
@@ -84,6 +86,10 @@ if [ "$PACKAGE_DIR" = "attest" ]; then
   require "ios/TrustPinAttestBridge.swift"
 else
   require "TrustPinReactNative.podspec"
+  # React Native's SwiftPM mode (0.88+) builds the package from this manifest.
+  require "Package.swift"
+  # The podspec loads it; apps call trustpin_post_install from their Podfile.
+  require "scripts/trustpin_pods.rb"
   # Codegen reads the spec source from the installed package at build time.
   require "src/NativeTrustPinReactNative.ts"
   require "android/src/main/kotlin/cloud/trustpin/reactnative/TrustPinReactNativeModule.kt"
@@ -111,6 +117,9 @@ forbid '\.(keystore|jks|p12|mobileprovision)$' "signing material"
 forbid '(^|/)TrustPin-Info\.plist$' "iOS credentials"
 forbid '(^|/)trustpin\.json$' "Android credentials"
 forbid 'node_modules' "vendored dependencies"
+# Only the Podfile helper ships from scripts/; the rest are repository checks.
+forbid '^scripts/.*\.(sh|js)$|^scripts/fixtures/' "repository scripts"
+forbid '(^|/)(Package\.resolved|\.build/|\.swiftpm/)' "SwiftPM build state"
 forbid '\.gitkeep$' "placeholder files"
 
 echo

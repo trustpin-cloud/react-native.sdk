@@ -14,7 +14,27 @@ npm run typecheck && npm run lint && npm test
 # Swift unit tests, through the bare example
 (cd example/ios && pod install)
 scripts/test-ios.sh
+
+# Launch check: the Release example app must still be running after launch
+(cd example/ios && xcodebuild build -workspace TrustPinExample.xcworkspace \
+  -scheme TrustPinExample -configuration Release \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build/launch-check CODE_SIGNING_ALLOWED=NO)
+scripts/ios-launch-check.sh example/ios/build/launch-check/Build/Products/Release-iphonesimulator/TrustPinExample.app
 ```
+
+## iOS packaging
+
+The native SDK reaches an app three ways, and all three name the same
+swift.sdk package and requirement (`scripts/check-version-lockstep.sh`):
+
+- the podspecs, through React Native's `spm_dependency` helper;
+- `scripts/trustpin_pods.rb`, loaded by `TrustPinReactNative.podspec` and
+  called by apps as `trustpin_post_install(installer)`, which embeds the
+  frameworks in the app target (the Expo config plugin writes the call);
+- `Package.swift` and `attest/Package.swift`, for React Native's Swift Package
+  Manager mode. They resolve only inside an app, where React Native's packages
+  sit at fixed paths relative to `build/generated/autolinking/libs/<name>`.
 
 ## Building against unreleased native SDKs
 
@@ -52,26 +72,14 @@ filled by `publishToMavenLocal` has `maven-metadata-local.xml` instead; for
 such a directory declare `mavenLocal { content { includeGroup "cloud.trustpin" } }`
 in the init script and run Gradle with `-Dmaven.repo.local=/path/to/local/m2`.
 
-### iOS: `TRUSTPIN_SWIFT_LOCAL`
+### iOS: a local Swift package
 
-`example/ios/Podfile` takes `TrustPinKit` and `TrustPinAttestKit` from a local
-directory when `TRUSTPIN_SWIFT_LOCAL` is set, and is unchanged otherwise. The
-directory holds both xcframeworks and their podspecs.
-
-```bash
-cd example/ios
-TRUSTPIN_SWIFT_LOCAL=/path/to/swift.sdk pod install
-```
-
-Do not commit the `Podfile.lock` written this way: restore it with
-`git checkout example/ios/Podfile.lock`.
-
-### Version lockstep while the native release is unpublished
-
-`scripts/check-version-lockstep.sh` fails while the committed
-`example/ios/Podfile.lock` still resolves the previous native line (for 8.0.0,
-TrustPinKit 7.1.0). That failure is intended: the lock can only move to the new
-line once the native SDKs are published, because a lock written against local
-artifacts is never committed. Do not relax the check or commit a local lock to
-make it pass; run `pod update TrustPinKit TrustPinAttestKit` in `example/ios`
-and commit that lock after the native release is public.
+`TrustPinKit` and `TrustPinAttestKit` come from the
+[swift.sdk](https://github.com/trustpin-cloud/swift.sdk) Swift package, which
+both podspecs add through React Native's `spm_dependency` helper at
+`pod install`. To build against an unpublished native release, open
+`example/ios/TrustPinExample.xcworkspace` in Xcode and add a local checkout of
+the package (a directory named `swift.sdk` whose `Package.swift` points at the
+local xcframeworks) with File > Add Package Dependencies > Add Local: a local
+package with the same identity replaces the remote one for that workspace.
+Do not commit the workspace or `Package.resolved` changes this makes.
