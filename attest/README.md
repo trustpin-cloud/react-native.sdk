@@ -3,20 +3,19 @@
 [![npm](https://img.shields.io/npm/v/@trustpin/react-native-attest.svg)](https://www.npmjs.com/package/@trustpin/react-native-attest)
 
 Proves to your API that a request comes from **your genuine app on a genuine
-device** that meets your policy. The device attests once per device key to
-**your own** TrustPin verifier (Apple App Attest, Android Key Attestation or
-Play Integrity), then renews a short-lived token cheaply. The token travels in
-the `TrustPin-Attestation` header, and your API or gateway verifies it.
+device** that meets your policy. The device attests to **your own** TrustPin
+verifier (Apple App Attest, Android Key Attestation or Play Integrity) and
+receives a short-lived token, which travels in the `TrustPin-Attestation`
+header; your API or gateway verifies it.
 
-This package is a thin wrapper of the native attestation modules,
-`TrustPinAttestKit` and `cloud.trustpin:kotlin-attest` 8.0.x. It is separate
-from [`@trustpin/react-native`](https://www.npmjs.com/package/@trustpin/react-native),
-the pinning package, which it requires: the SDK pins its calls to your
-verifier, and adds the header to your app's requests.
+This package wraps the native attestation modules, `TrustPinAttestKit` and
+`cloud.trustpin:kotlin-attest` 8.0.x. It requires
+[`@trustpin/react-native`](https://www.npmjs.com/package/@trustpin/react-native),
+the pinning package.
 
-Attestation is not runtime protection: it doesn't detect hooking, debugging,
-tampering, root or jailbreak. Setup, the policy, deploying the verifier and
-verifying tokens are covered at [docs.trustpin.cloud](https://docs.trustpin.cloud).
+Attestation is not runtime protection. Setup, the policy, deploying the
+verifier and verifying tokens are covered at
+[docs.trustpin.cloud](https://docs.trustpin.cloud).
 
 ## Requirements
 
@@ -26,7 +25,7 @@ verifying tokens are covered at [docs.trustpin.cloud](https://docs.trustpin.clou
 | `@trustpin/react-native` | the same version, **8.0.x** |
 | iOS | 15.0+ |
 | Android | minSdk 25 (Android 7.1), **Kotlin 2.2.0+** |
-| Verifier | contract version 2 or newer (verifier 1.0.0 or later) |
+| Verifier | 1.0.0 or later |
 
 ## Installation
 
@@ -34,13 +33,21 @@ verifying tokens are covered at [docs.trustpin.cloud](https://docs.trustpin.clou
 npm install @trustpin/react-native @trustpin/react-native-attest
 ```
 
-Both packages must be on the same version.
+Both packages must be on the same version. React Native's Swift Package
+Manager mode (React Native 0.88 and later) is supported experimentally.
 
-**Upgrading from 7.x:** attested hosts are written in ASCII form (an
-internationalized name in its `xn--` form). Calls to your verifier are pinned,
-so the pinning changes of 8.0.0 apply to them too; see "Migrating to 8.0.0" in
-the [`@trustpin/react-native` README](https://github.com/trustpin-cloud/react-native.sdk#migrating-to-800). Going back
-from 8.0.0 to a 7.x release is not supported.
+## Migrating to 8.0.0
+
+8.0.0 requires `@trustpin/react-native` 8.0.x and the TrustPin native SDKs
+8.0.x. Downgrading to 7.x is not supported.
+
+- iOS: the native SDK is installed through Swift Package Manager; the
+  `trustpin_post_install(installer)` Podfile line from `@trustpin/react-native`
+  covers this package too.
+- Attested hosts must be written in ASCII form (an internationalized name in
+  its `xn--` form).
+- Apply the changes listed in "Migrating to 8.0.0" in the
+  [`@trustpin/react-native` README](https://github.com/trustpin-cloud/react-native.sdk#migrating-to-800).
 
 ## Before you write code
 
@@ -48,9 +55,7 @@ from 8.0.0 to a 7.x release is not supported.
   ID, or package name and signing-certificate digests) and publish the policy.
 - **Your verifier:** deployed and reachable from the app, and its host
   registered as a domain of your TrustPin project, because verifier calls are
-  pinned. In strict mode an unregistered verifier host fails every call
-  (`VERIFIER_UNAVAILABLE`) and no header is sent. An older verifier is refused
-  (`VERIFIER_INCOMPATIBLE`).
+  pinned.
 - **iOS:** the **App Attest** capability, which adds the entitlement
   `com.apple.developer.devicecheck.appattest-environment`: `development` for
   builds run from Xcode, `production` for TestFlight and the App Store.
@@ -83,8 +88,8 @@ development build.
 
 | Prop | Type | Notes |
 |------|------|-------|
-| `verifierUrl` | string | Your verifier, `https://` on a host name, without credentials, query or fragment. Set it with `attestedHosts`, or neither when your pinning `configFile`s already carry the keys. |
-| `attestedHosts` | string[] | The hosts that receive the header, in ASCII form: exact names, or `*.example.com` for exactly one label. No other host ever receives it. |
+| `verifierUrl` | string | Your verifier's HTTPS URL. Set it with `attestedHosts`, or neither when your pinning `configFile`s already carry the keys. |
+| `attestedHosts` | string[] | The hosts that receive the header, in ASCII form: exact names, or `*.example.com`. No other host receives it. |
 | `googleCloudProjectNumber` | string | Android, when the policy uses Play Integrity. |
 | `appAttestEnvironment` | `development` \| `production` | The iOS entitlement's value. Defaults to `production`. |
 | `logLevel` | `none` \| `error` \| `warning` \| `info` \| `debug` | Passed to the native init helper. |
@@ -115,7 +120,7 @@ To the files the pinning setup reads.
 ```
 
 Leave `google_cloud_project_number` out unless the policy uses Play
-Integrity: with a number, the app contacts Google Play services from setup on.
+Integrity.
 
 ### 2. Start attestation after pinning
 
@@ -146,11 +151,9 @@ override fun onCreate() {
 Then `cd ios && pod install`, and rebuild. The Podfile's
 `trustpin_post_install(installer)` line from the
 [`@trustpin/react-native` setup](https://github.com/trustpin-cloud/react-native.sdk#3-ios--embed-the-native-sdk)
-also embeds TrustPinAttestKit once this package is installed; there is no
-second line to add. Setup makes no verifier call: it
-validates the configuration and loads a device key from an earlier launch. A
-failure never crashes the app; it shows in the log and the state, and requests
-go out without the header.
+also covers this package; there is no second line to add. A setup failure
+never crashes the app; it shows in the log and the state, and requests go out
+without the header.
 
 ## Send the header
 
@@ -158,12 +161,10 @@ go out without the header.
 `XMLHttpRequest`, axios) carries the header to the attested hosts, added
 natively:
 
-- Requests are never failed by the SDK: when no token is ready in a short,
-  bounded time, the request goes out **without** the header, and your API
-  decides.
+- Requests are never failed by the SDK: when no token is ready, the request
+  goes out **without** the header, and your API decides.
 - A header the request already carries is kept.
-- A redirect never carries the header to another host: each redirect gets the
-  header for its own URL only.
+- A redirect never carries the header to another host.
 
 For transports React Native's networking doesn't carry (gRPC, some WebSocket
 clients), send `await TrustPinAttest.getToken()` in the `TrustPin-Attestation`
@@ -179,12 +180,11 @@ await TrustPinAttest.bindToHeader('Authorization');
 TrustPinAttest.prefetch();
 ```
 
-Each token is then bound to the request's `Authorization` value: only its
-SHA-256 travels, and a token taken from one session is useless with another.
-`setTokenBinding(value)` binds to a fixed value instead; each mode clears the
-other. `setTokenBinding(null)` removes the fixed binding only;
-`bindToHeader(null)` stops header binding and also clears a fixed binding. A
-new binding renews the token with the same device key.
+Each token is then bound to the request's `Authorization` value, so a token
+taken from one session is useless with another. `setTokenBinding(value)` binds
+to a fixed value instead; each mode clears the other. `setTokenBinding(null)`
+removes the fixed binding only; `bindToHeader(null)` stops header binding and
+also clears a fixed binding.
 
 ## Sensitive operations: assertions
 
@@ -204,11 +204,9 @@ await fetch(url, { method: 'POST', headers, body });
 
 - `assertionHeaders` takes the digest as 32 bytes (`Uint8Array` or
   `ArrayBuffer`) or 64 hex characters, and returns both headers: the token and
-  `TrustPin-Assertion`. Each call produces a new assertion: one per operation.
+  `TrustPin-Assertion`. Make one call per operation.
 - Your backend passes both headers and its own digest of what it received to
   your verifier.
-- It rejects with `INVALID_DIGEST` for a digest that isn't 32 bytes, and with
-  the usual codes when no token is available.
 
 React Native has no built-in digest API; use your crypto library of choice.
 
@@ -222,12 +220,11 @@ the build, never from a file:
   debug-only build setting. Ignored on devices.
 - **Android:** pass `TrustPinReactNativeAttest.start(this, level, debugToken)`
   from a debug-only `BuildConfig` field. Used only in debuggable builds. A
-  debug token identifies the app by the package name it runs under, so a
   debug build with an `applicationIdSuffix` must be listed in the policy as
   its own package.
 
 Your policy (**Allow debug tokens**) and your verifier must both allow debug
-tokens. Their tokens carry `tp.env` `debug`, which production APIs refuse.
+tokens. Production APIs should refuse them.
 
 ## State, events, errors and logging
 
@@ -243,16 +240,10 @@ const subscription = TrustPinAttest.onStateChange(state => {
 ```
 
 - `onStateChange` delivers the current state first, then every change.
-- After a failure no timer runs: nothing is tried before `retryAtMs`, and the
-  next request, `getToken()` or `prefetch()` after it starts a new attempt. A
-  `null` `retryAtMs` means no new attempt in this launch, until `reset()` or a
-  restart, except `BINDING_REQUIRED`, which resumes once a binding is set.
-- `onEvent` reports what the SDK did, for your monitoring: keys generated or
-  replaced, attestations and renewals with their durations, refusals and waits
-  with their end, unsupported devices, an unreachable verifier, and
-  assertions. Events never contain a token, a key or a device identifier, and
-  those from before JavaScript was running replay to the first subscriber.
-  New event types can appear in a minor release: keep a default case.
+  `getState()` returns the current state.
+- `onEvent` reports what the SDK did, for your monitoring. Events never
+  contain a token, a key or a device identifier. New event types can appear
+  in a minor release: keep a default case.
 - Errors are `TrustPinAttestError` with a stable `code`:
 
 | Code | Meaning |
@@ -260,26 +251,27 @@ const subscription = TrustPinAttest.onStateChange(state => {
 | `INVALID_CONFIGURATION` | A configuration value was rejected, or the file is missing |
 | `ALREADY_INITIALIZED` | Setup ran twice |
 | `NOT_SET_UP` | The native init helper never ran |
-| `UNSUPPORTED_DEVICE` | This device can't attest the app, or new keys keep failing on it |
+| `UNSUPPORTED_DEVICE` | This device can't attest the app |
 | `EVIDENCE_UNAVAILABLE` | The device can't produce the evidence the policy requires |
 | `BINDING_REQUIRED` | The policy requires a binding and none is set yet |
 | `ATTESTATION_FAILED` | The verifier refused; see `reasons` |
-| `VERIFIER_UNAVAILABLE` | The verifier couldn't be reached, including when strict pinning refuses its host |
+| `VERIFIER_UNAVAILABLE` | The verifier couldn't be reached |
 | `VERIFIER_INCOMPATIBLE` | The verifier is too old for this SDK; update it |
 | `INVALID_DIGEST` | `assertionHeaders` got a digest that isn't 32 bytes |
+| `INVALID_ARGUMENTS` | An argument was rejected |
+| `CANCELLED` | The operation was cancelled |
+| `ATTEST_ERROR` | Another attestation error |
 
   New codes can appear in a minor release: handle unknown ones.
 
 - Logging is off by default: `setLogLevel('debug')` in development, and
   `onLogEvent` to route messages. Logs never contain tokens, key
   certificates, bound values or debug tokens.
-- `reset()` discards the device key, so the token's `sub` changes. It's for
-  support flows, not routine use, and does nothing before setup.
+- `reset()` discards the device key. It's for support flows, not routine use.
 
 ## Backups and privacy
 
-- Device keys and key certificates are never backed up or synced: a restored
-  app attests again.
+- Device keys are never backed up or synced: a restored app attests again.
 - Evidence and tokens go only to your verifier, nothing to TrustPin.
 - iOS: the native framework ships a privacy manifest (no tracking, no
   collected data).
@@ -290,10 +282,7 @@ const subscription = TrustPinAttest.onStateChange(state => {
 
 The repository's [`example/`](https://github.com/trustpin-cloud/react-native.sdk/tree/main/example)
 and [`example-expo/`](https://github.com/trustpin-cloud/react-native.sdk/tree/main/example-expo)
-have an **Attestation** tab, next to the **Pinning** one: a protected call
-with a token bound to the `Authorization` header, a sensitive call with an
-assertion, sign-out and reset, with the SDK's state, events and logs in the
-tab's own log.
+have an **Attestation** tab, next to the **Pinning** one.
 
 ## License
 
