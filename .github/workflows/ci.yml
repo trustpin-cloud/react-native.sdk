@@ -28,6 +28,8 @@ jobs:
         run: ./scripts/verify-action-pins.sh --offline
       - name: Action pin verification self-test (stubbed lookups, no network)
         run: ./scripts/test-verify-action-pins.sh
+      - name: Release staging self-test (stub npm, no network)
+        run: ./scripts/test-stage-publish.sh
 
   js:
     runs-on: ubuntu-latest

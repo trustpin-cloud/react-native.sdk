@@ -78,16 +78,17 @@ jobs:
       - name: Version lockstep
         run: ./scripts/check-version-lockstep.sh
 
-      - name: Version not already published
+      - name: What is already on npm
         run: |
-          # The pinning package defines the release. The attestation package
-          # may already be there: npm only accepts a trusted publisher for a
-          # package that exists, so its first version is published by hand,
-          # and the publish job then skips it.
-          if npm view "@trustpin/react-native@${{ steps.v.outputs.tag }}" version >/dev/null 2>&1; then
-            echo "@trustpin/react-native@${{ steps.v.outputs.tag }} is already on npm"
-            exit 1
-          fi
+          # A re-run after a partial release must finish it, so a version
+          # that is already published is reported, not refused: the publish
+          # job skips each package that is published or already staged
+          # (scripts/stage-publish.sh) and stages only what is missing.
+          for p in @trustpin/react-native @trustpin/react-native-attest; do
+            if npm view "${p}@${{ steps.v.outputs.tag }}" version >/dev/null 2>&1; then
+              echo "::notice::${p}@${{ steps.v.outputs.tag }} is already published on npm; the publish job skips it."
+            fi
+          done
 
       - name: License check
         run: |
@@ -146,25 +147,27 @@ jobs:
       # publish, so lib/ and plugin/build are
       # produced here rather than trusted from an artifact.
       - run: npm ci --ignore-scripts
+      # Each package is staged by scripts/stage-publish.sh: a version already
+      # published or already staged (an earlier, partial run) is skipped with
+      # a notice, any other failure fails the job. So a re-run finishes a
+      # release that stopped half-way.
       - name: Stage publish (OIDC, no token)
-        run: npm stage publish --provenance --access public
+        run: ./scripts/stage-publish.sh . @trustpin/react-native "${GITHUB_REF_NAME#v}"
       # The attestation package releases with the same version; its prepack
       # builds with the repository root's devDependencies.
       - name: Stage publish @trustpin/react-native-attest (OIDC, no token)
-        working-directory: attest
-        run: |
-          v="${GITHUB_REF_NAME#v}"
-          if npm view "@trustpin/react-native-attest@${v}" version >/dev/null 2>&1; then
-            echo "::notice::@trustpin/react-native-attest@${v} is already on npm (published by hand); skipping."
-          else
-            npm stage publish --provenance --access public
-          fi
+        run: ./scripts/stage-publish.sh attest @trustpin/react-native-attest "${GITHUB_REF_NAME#v}"
       - name: GitHub Release
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::notice::GitHub release $GITHUB_REF_NAME already exists; leaving it."
+          else
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Approval required to go live
         run: |
           v="${GITHUB_REF_NAME#v}"
-          echo "::notice title=Staged, awaiting approval::@trustpin/react-native@${v} and @trustpin/react-native-attest@${v} are staged, not yet public."
+          echo "::notice title=Awaiting approval::A package staged by this or an earlier run is not public until approved (see the notices above)."
           echo "::notice title=How to promote::A maintainer runs, for each package: npm stage list <package> → npm stage view <id> → npm stage approve <id> (prompts for 2FA). Or approve at npmjs.com → package → Staged Packages."
